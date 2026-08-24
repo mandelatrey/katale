@@ -31,6 +31,10 @@ const userSchema = new mongoose.Schema(
     // Existing admins are backfilled to true; everyone else must verify before login.
     phoneVerified: { type: Boolean, default: false },
     active: { type: Boolean, default: true },
+    // Free-text location (e.g. "Kalerwe, Kampala"). Optional — often supplied
+    // for the first time when a team member records a transaction against an
+    // external buyer or seller who isn't yet in the system.
+    location: { type: String, trim: true },
     createdAt: { type: Date, default: Date.now },
     // Documented opt-in for non-transactional WhatsApp messages (price alerts,
     // daily digest, market warnings). Required by Meta's WhatsApp Business
@@ -49,6 +53,7 @@ const userSchema = new mongoose.Schema(
       canViewReports:      { type: Boolean, default: false },
       canViewStatements:   { type: Boolean, default: false },
       canAddUsers:         { type: Boolean, default: false },
+      canManageCommodities:{ type: Boolean, default: false },
     },
   },
   { minimize: false },

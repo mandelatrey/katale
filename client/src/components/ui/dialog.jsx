@@ -4,11 +4,33 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { X as XIcon } from "@/components/Icons"
+import { Z } from "@/lib/zIndex"
 
-function Dialog({
-  ...props
-}) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+// Tracks how deeply the current Dialog is nested so overlay + content
+// can auto-stack. A root Dialog runs at depth 1 (base z-index); a Dialog
+// rendered inside another Dialog reads its parent's depth and bumps by
+// one. No caller has to think about z-index.
+const DialogDepthContext = React.createContext(0);
+
+function useDialogZ() {
+  const depth = React.useContext(DialogDepthContext);
+  const level = Math.max(depth, 1);
+  return {
+    overlay: Z.DIALOG_BASE + (level - 1) * Z.MODAL_STEP,
+    content: Z.DIALOG_BASE + (level - 1) * Z.MODAL_STEP + 1,
+  };
+}
+
+function Dialog({ children, ...props }) {
+  const parentDepth = React.useContext(DialogDepthContext);
+  const depth = parentDepth + 1;
+  return (
+    <DialogPrimitive.Root data-slot="dialog" {...props}>
+      <DialogDepthContext.Provider value={depth}>
+        {children}
+      </DialogDepthContext.Provider>
+    </DialogPrimitive.Root>
+  );
 }
 
 function DialogTrigger({
@@ -29,28 +51,35 @@ function DialogClose({
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
-const DialogOverlay = React.forwardRef(({ className, ...props }, ref) => (
-  <DialogPrimitive.Overlay
-    ref={ref}
-    data-slot="dialog-overlay"
-    className={cn(
-      "fixed inset-0 isolate z-[3000] bg-black/40 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
-      className
-    )}
-    {...props}
-  />
-));
+const DialogOverlay = React.forwardRef(({ className, style, ...props }, ref) => {
+  const { overlay } = useDialogZ();
+  return (
+    <DialogPrimitive.Overlay
+      ref={ref}
+      data-slot="dialog-overlay"
+      style={{ zIndex: overlay, ...style }}
+      className={cn(
+        "fixed inset-0 isolate bg-black/40 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        className
+      )}
+      {...props}
+    />
+  );
+});
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
 const DialogContent = React.forwardRef(
-  ({ className, children, showCloseButton = true, ...props }, ref) => (
+  ({ className, style, children, showCloseButton = true, ...props }, ref) => {
+    const { content } = useDialogZ();
+    return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         ref={ref}
         data-slot="dialog-content"
+        style={{ zIndex: content, ...style }}
         className={cn(
-          "fixed top-1/2 left-1/2 z-[3001] grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
         {...props}
@@ -66,7 +95,8 @@ const DialogContent = React.forwardRef(
         )}
       </DialogPrimitive.Content>
     </DialogPortal>
-  )
+    );
+  }
 );
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 

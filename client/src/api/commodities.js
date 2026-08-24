@@ -9,3 +9,7 @@ export const comparePrices = (commodity) =>
   api.get(`/prices/compare/${encodeURIComponent(commodity)}`);
 export const transportEstimate = (fromId, toId) =>
   api.get(`/prices/transport/${fromId}/${toId}`);
+
+export const list = () => api.get("/commodities");
+export const create = ({ label, key } = {}) =>
+  api.post("/commodities", key ? { label, key } : { label });

@@ -26,6 +26,7 @@ import ReportsView from './components/ReportsView';
 import StatementsView from './components/StatementsView';
 import UsersView from './components/UsersView';
 import AccountModal from './components/AccountModal';
+import AddCommodityModal from './components/AddCommodityModal';
 import ArchitectureView from './components/ArchitectureView';
 import {
   DropdownMenu,
@@ -37,8 +38,9 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuCheckboxItem,
 } from './components/ui/dropdown-menu';
-import { ChevronDown, List, Navigation, TriangleAlert, MapPin, Store, Leaf, Receipt, MoreHorizontal, CreditCard, BarChart2, FileText, Users, Bell, Settings, LogOut } from './components/Icons';
-import { commodities, regions } from './constants';
+import { ChevronDown, List, Navigation, TriangleAlert, MapPin, Store, Leaf, Receipt, MoreHorizontal, CreditCard, BarChart2, FileText, Users, Bell, Settings, LogOut, Plus } from './components/Icons';
+import { regions } from './constants';
+import { useCommodities } from './hooks/useCommodities';
 import { useIsMobile } from './hooks/use-mobile';
 import * as marketsApi from './api/markets.js';
 import * as commoditiesApi from './api/commodities.js';
@@ -174,6 +176,9 @@ function App() {
   const [accountModalOpen, setAccountModalOpen] = useState(false);
 
   const isMobile = useIsMobile();
+  const { commodities, add: addCommodity } = useCommodities();
+  const [addCommodityOpen, setAddCommodityOpen] = useState(false);
+  const canManageCommodities = user?.role === 'admin' || !!user?.permissions?.canManageCommodities;
 
   useEffect(() => {
     if (user?.role !== 'admin') return;
@@ -591,6 +596,23 @@ function App() {
                 >
                   {showAllCommodities ? 'Show less' : `+${commodities.length - 5} more`}
                 </button>
+                {canManageCommodities && (
+                  <button
+                    onClick={() => setAddCommodityOpen(true)}
+                    title="Add commodity"
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 4,
+                      padding: '4px 10px', borderRadius: 6,
+                      border: '1px dashed #1f8a3e',
+                      backgroundColor: '#fff',
+                      color: '#1f8a3e',
+                      fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    <Plus size={12} /> Add
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -756,6 +778,23 @@ function App() {
                         </DropdownMenuRadioItem>
                       ))}
                     </DropdownMenuRadioGroup>
+                    {canManageCommodities && (
+                      <>
+                        <DropdownMenuSeparator style={{ backgroundColor: '#f0f0f0', margin: '4px 0' }} />
+                        <button
+                          type="button"
+                          onClick={() => setAddCommodityOpen(true)}
+                          style={{
+                            display: 'flex', alignItems: 'center', gap: 6,
+                            width: '100%', padding: '6px 8px', borderRadius: 6,
+                            background: 'transparent', border: 'none', cursor: 'pointer',
+                            color: '#1f8a3e', fontSize: 12, fontWeight: 600, fontFamily: 'inherit',
+                          }}
+                        >
+                          <Plus size={12} /> Add commodity
+                        </button>
+                      </>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
 
@@ -1173,6 +1212,12 @@ function App() {
         user={user}
         onClose={() => setAccountModalOpen(false)}
         onLogout={logout}
+      />
+    )}
+    {addCommodityOpen && (
+      <AddCommodityModal
+        onClose={() => setAddCommodityOpen(false)}
+        onSave={addCommodity}
       />
     )}
     </TooltipProvider>

@@ -13,6 +13,7 @@ import whatsappRoutes from "./whatsapp/index.js";
 import intelligenceRoutes from "./routes/intelligence.js";
 import authRoutes from "./routes/auth.js";
 import userRoutes from "./routes/users.js";
+import commodityRoutes from "./routes/commodities.js";
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -69,6 +70,7 @@ app.use(async (req, res, next) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/commodities", commodityRoutes);
 app.use("/api/markets", marketRoutes);
 app.use("/api/prices", priceRoutes);
 app.use("/api/insights", insightRoutes);

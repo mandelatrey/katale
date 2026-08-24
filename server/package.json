@@ -9,6 +9,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "migrate:users": "node scripts/addUsers.js",
+    "create:admin": "node scripts/createAdmin.js",
     "whatsapp:simulate": "node scripts/simulateWhatsapp.js"
   },
   "dependencies": {

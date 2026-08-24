@@ -2,6 +2,8 @@ import "dotenv/config";
 import mongoose from "mongoose";
 import Market from "./models/Market.js";
 import Price from "./models/Price.js";
+import Commodity from "./models/Commodity.js";
+import { assertNotProd } from "./lib/seedGuard.js";
 
 // ─── Real Markets ────────────────────────────────────────────────────────────
 // Coordinates verified via OpenStreetMap / Google Maps
@@ -408,10 +410,33 @@ function dailyNoise() {
 async function seed() {
   const MONGODB_URI =
     process.env.MONGODB_URI || "mongodb://localhost:27017/uganda-markets";
+  assertNotProd(MONGODB_URI, { scriptName: "seed" });
   await mongoose.connect(MONGODB_URI);
 
   await Market.deleteMany({});
   await Price.deleteMany({});
+
+  // Upsert the canonical commodity list. Idempotent so re-running seed does
+  // not clobber commodities added by users through the UI.
+  const commodityLabels = {
+    maize: "Maize",
+    beans: "Beans",
+    coffee: "Coffee",
+    matooke: "Matooke",
+    rice: "Rice",
+    groundnuts: "Groundnuts",
+    cassava: "Cassava",
+    sweet_potatoes: "Sweet Potato",
+    sorghum: "Sorghum",
+    millet: "Millet",
+  };
+  for (const [key, label] of Object.entries(commodityLabels)) {
+    await Commodity.updateOne(
+      { key },
+      { $set: { label, active: true }, $setOnInsert: { createdAt: new Date() } },
+      { upsert: true },
+    );
+  }
 
   const createdMarkets = await Market.insertMany(markets);
 

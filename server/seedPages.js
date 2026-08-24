@@ -9,6 +9,8 @@ import Transaction from "./models/Transaction.js";
 import Payment from "./models/Payment.js";
 import Report from "./models/Report.js";
 import Statement from "./models/Statement.js";
+import Counter from "./models/Counter.js";
+import { assertNotProd } from "./lib/seedGuard.js";
 
 const MONGODB_URI = process.env.MONGODB_URI || "mongodb://localhost:27017/uganda-markets";
 
@@ -56,6 +58,7 @@ function formatUGX(n) {
 }
 
 async function seed() {
+  assertNotProd(MONGODB_URI, { scriptName: "seedPages" });
   await mongoose.connect(MONGODB_URI);
 
   const markets = await Market.find().lean();
@@ -335,7 +338,8 @@ async function seed() {
 
     statementDocs.push({
       statementId: `STMT-${String(mi + 1).padStart(3, "0")}`,
-      period,
+      year,
+      month: month + 1, // schema wants 1-12; `month` here is 0-indexed for Date()
       startDate,
       endDate,
       openingBalance,
@@ -348,6 +352,20 @@ async function seed() {
   }
 
   await Statement.insertMany(statementDocs);
+
+  // Sync sequence counters so subsequent creates via the app pick up
+  // where the seeded IDs left off (otherwise nextSeq starts at 1 and
+  // collides with the seeded TXN-00001 / PAY-00001).
+  await Counter.updateOne(
+    { _id: "transaction" },
+    { $set: { seq: txnInserted.length } },
+    { upsert: true },
+  );
+  await Counter.updateOne(
+    { _id: "payment" },
+    { $set: { seq: paymentDocs.length } },
+    { upsert: true },
+  );
 
   await mongoose.disconnect();
 }

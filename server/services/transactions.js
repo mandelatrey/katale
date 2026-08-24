@@ -1,8 +1,9 @@
 import Transaction from "../models/Transaction.js";
 import Payment from "../models/Payment.js";
+import User from "../models/User.js";
 import { parse } from "../lib/validate.js";
 import { nextSeq } from '../lib/sequence.js';
-import { notFound } from "../lib/errors.js";
+import { badRequest, forbidden, notFound } from "../lib/errors.js";
 import {
   listTransactionsSchema,
   createTransactionSchema,
@@ -10,9 +11,59 @@ import {
   transactionIdSchema,
 } from "./schemas/transactions.js";
 
+// Resolve one side of a transaction (buyer or seller) into { name, userId }.
+//
+// - Company side: look up the team member by userId and use their name +
+//   _id directly. No user created — the team member already exists.
+// - External side: if a name + phone are provided, upsert by phone (link to
+//   existing user or create a new farmer). If only a name is provided, save
+//   it as free text with no linked user — the row shows as "unlinked" in
+//   the UI so a team member can complete it later.
+async function resolveParty({ party, userId, name, phone, location }, side) {
+  const trimmedName = name?.trim();
+
+  if (party === "company") {
+    if (!userId) throw badRequest(`${side}UserId is required for company party`);
+    const teamMember = await User.findById(userId).lean();
+    if (!teamMember) throw badRequest(`${side} team member not found`);
+    if (!["staff", "admin"].includes(teamMember.role)) {
+      throw badRequest(`${side} team member must be staff or admin`);
+    }
+    return { name: teamMember.name, userId: teamMember._id };
+  }
+
+  // External (default)
+  if (trimmedName && phone) {
+    const existing = await User.findOne({ phoneE164: phone });
+    if (existing) {
+      // Backfill missing location on an existing user when the operator
+      // supplies one — otherwise leave the record alone.
+      if (location && !existing.location) {
+        await User.updateOne({ _id: existing._id }, { $set: { location: location.trim() } });
+      }
+      return { name: existing.name || trimmedName, userId: existing._id };
+    }
+    const created = await User.create({
+      name: trimmedName,
+      phoneE164: phone,
+      role: "farmer",
+      location: location?.trim() || undefined,
+      phoneVerified: false,
+      active: true,
+    });
+    return { name: created.name, userId: created._id };
+  }
+
+  // Only name (or nothing) — no user link.
+  return { name: trimmedName || undefined, userId: undefined };
+}
+
 const POPULATE_OPTS = [
   { path: "fromMarket", select: "name district" },
   { path: "toMarket", select: "name district" },
+  { path: "buyerUser", select: "name phoneE164 role location" },
+  { path: "sellerUser", select: "name phoneE164 role location" },
+  { path: "createdBy", select: "name role" },
 ];
 
 export async function listTransactions(params = {}, _actor) {
@@ -65,6 +116,9 @@ export async function getTransactionById(params, _actor) {
   const txn = await Transaction.findById(id).populate([
     { path: "fromMarket", select: "name district region" },
     { path: "toMarket", select: "name district region" },
+    { path: "buyerUser", select: "name phoneE164 role location" },
+    { path: "sellerUser", select: "name phoneE164 role location" },
+    { path: "createdBy", select: "name role" },
   ]);
   if (!txn) throw notFound("Transaction not found");
   return txn;
@@ -74,8 +128,36 @@ export async function createTransaction(data, actor) {
   const body = parse(createTransactionSchema, data, "transaction");
   const totalAmount = Math.round(body.quantity * body.unitPrice);
 
+  // Only admins may attach a team member other than themselves as the
+  // company party. Staff/broker are limited to attaching their own userId.
+  const enforceCompanyAssignment = (party, userId, side) => {
+    if (party !== "company" || !userId) return;
+    if (!actor?.userId) throw forbidden(`sign in required to attach a ${side} team member`);
+    if (actor.role !== "admin" && String(userId) !== String(actor.userId)) {
+      throw forbidden(`only admins can attach another team member as ${side}`);
+    }
+  };
+  enforceCompanyAssignment(body.buyerParty, body.buyerUserId, "buyer");
+  enforceCompanyAssignment(body.sellerParty, body.sellerUserId, "seller");
+
   const seq = await nextSeq("transaction");
   const transactionId = `TXN-${String(seq).padStart(5, "0")}`;
+
+  const buyerResolved = await resolveParty({
+    party: body.buyerParty || "external",
+    userId: body.buyerUserId,
+    name: body.buyer,
+    phone: body.buyerPhone,
+    location: body.buyerLocation,
+  }, "buyer");
+
+  const sellerResolved = await resolveParty({
+    party: body.sellerParty || "external",
+    userId: body.sellerUserId,
+    name: body.seller,
+    phone: body.sellerPhone,
+    location: body.sellerLocation,
+  }, "seller");
 
   const txn = await Transaction.create({
     transactionId,
@@ -87,8 +169,10 @@ export async function createTransaction(data, actor) {
     currency: body.currency,
     fromMarket: body.fromMarket,
     toMarket: body.toMarket,
-    buyer: body.buyer,
-    seller: body.seller,
+    buyer: buyerResolved.name,
+    seller: sellerResolved.name,
+    buyerUser: buyerResolved.userId,
+    sellerUser: sellerResolved.userId,
     status: body.status || "pending",
     notes: body.notes,
     createdBy: actor?.userId || undefined,
@@ -105,8 +189,8 @@ export async function createTransaction(data, actor) {
         method: body.paymentMethod,
         provider: body.paymentProvider || null,
         status: "pending",
-        paidBy: body.paymentPaidBy || body.buyer || undefined,
-        paidTo: body.paymentPaidTo || body.seller || undefined,
+        paidBy: body.paymentPaidBy || buyerResolved.name || undefined,
+        paidTo: body.paymentPaidTo || sellerResolved.name || undefined,
         reference: `REF${Math.floor(Math.random() * 900000) + 100000}`,
       });
     } catch (err) {

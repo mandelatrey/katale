@@ -17,12 +17,42 @@ Interactive map showing Uganda's agricultural markets with real-time commodity p
 # Install dependencies
 npm run install:all
 
+# Start a local Mongo (see "Local development database" below)
+docker compose up -d mongo
+
 # Seed database with sample data
 npm run seed
+npm run seed:pages
 
 # Start development servers
 npm run dev
 ```
+
+## Local development database
+
+Local development runs against a Docker Mongo instance so iteration
+(adding, editing, and deleting transactions while testing) never
+touches production data. Prod uses a hosted MongoDB Atlas cluster whose
+URI lives only in Vercel's project environment — **never** copy that
+URI into your local `.env`.
+
+```bash
+# 1. Start Mongo (persists to a named Docker volume across restarts).
+docker compose up -d mongo
+
+# 2. Copy the example env and confirm MONGODB_URI points at Docker.
+cp server/.env.example server/.env
+
+# 3. Seed synthetic data.
+npm run seed        # markets, prices, commodities
+npm run seed:pages  # transactions, payments, reports, statements
+```
+
+Both seed scripts refuse to run against an `mongodb+srv://` URI (the
+Atlas scheme) unless `FORCE_SEED=1` is set — a safety guard against
+accidentally wiping the hosted cluster. If you need to reset your local
+DB from scratch, `docker compose down -v` deletes the volume and
+`docker compose up -d mongo` starts a fresh empty instance.
 
 ## Tech Stack
 

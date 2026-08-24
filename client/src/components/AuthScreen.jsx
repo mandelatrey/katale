@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import PhoneInput from "./PhoneInput.jsx";
 
 const PHONE_RE = /^\+[1-9]\d{7,14}$/;
 
@@ -95,11 +96,22 @@ function Field({ label, type = "text", value, onChange, placeholder, error, auto
   );
 }
 
-const normalizePhone = (v) => {
-  const stripped = v.replace(/\s/g, "");
-  if (stripped && !stripped.startsWith("+")) return "+" + stripped;
-  return stripped;
-};
+function PhoneField({ label, value, onChange, error, autoComplete = "tel" }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+      <label style={{ fontSize: 11, fontWeight: 600, color: "#374151", letterSpacing: "0.05em", textTransform: "uppercase" }}>
+        {label}
+      </label>
+      <PhoneInput
+        value={value}
+        onChange={onChange}
+        hasError={!!error}
+        autoComplete={autoComplete}
+      />
+      {error && <span style={{ fontSize: 11, color: "#dc2626" }}>{error}</span>}
+    </div>
+  );
+}
 
 // Shared OTP entry step. Fires onVerifyStart on mount (opt-in via autoSend)
 // then submits the code to onVerifyCheck. On success calls onVerified(response).
@@ -278,14 +290,11 @@ function LoginForm({ onLogin, onVerifyStart, onVerifyCheck }) {
 
   return (
     <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <Field
+      <PhoneField
         label="Phone number"
-        type="tel"
         value={phone}
-        onChange={(v) => setPhone(normalizePhone(v))}
-        placeholder="Add your whatsapp number"
+        onChange={setPhone}
         error={errors.phone}
-        autoComplete="tel"
       />
       <Field
         label="Password"
@@ -386,14 +395,11 @@ function SignupForm({ onSignup, onVerifyStart, onVerifyCheck }) {
         error={errors.name}
         autoComplete="name"
       />
-      <Field
+      <PhoneField
         label="WhatsApp number"
-        type="tel"
         value={phone}
-        onChange={(v) => setPhone(normalizePhone(v))}
-        placeholder="Add your whatsapp number"
+        onChange={setPhone}
         error={errors.phone}
-        autoComplete="tel"
       />
       <p style={{ fontSize: 12, color: "#9ca3af", margin: 0, lineHeight: 1.5 }}>
         This number is how we identify you on WhatsApp. No password needed.
@@ -498,14 +504,11 @@ function FarmerLoginForm({ onVerifyStart, onVerifyCheck }) {
 
   return (
     <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <Field
+      <PhoneField
         label="WhatsApp number"
-        type="tel"
         value={phone}
-        onChange={(v) => setPhone(normalizePhone(v))}
-        placeholder="Add your whatsapp number"
+        onChange={setPhone}
         error={errors.phone}
-        autoComplete="tel"
       />
       <p style={{ fontSize: 12, color: "#9ca3af", margin: 0, lineHeight: 1.5 }}>
         We'll send you a one-time code on WhatsApp. No password needed.

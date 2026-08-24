@@ -3,10 +3,11 @@ import { fromLonLat } from 'ol/proj';
 import PriceChart from './PriceChart';
 import TransportCalculator from './TransportCalculator';
 import { Store, Banknote, Info, Truck, TrendingUp } from './Icons';
-import { commodities as allCommodities } from '../constants';
+import { useCommodities } from '../hooks/useCommodities';
 import * as commoditiesApi from '../api/commodities.js';
 
 export default function Popup({ map, market, prices, onClose, allMarkets, isMobile }) {
+  const { commodities: allCommodities } = useCommodities();
   const [activeTab, setActiveTab] = useState('prices');
   const [currency, setCurrency] = useState('UGX');
   const [marketPrices, setMarketPrices] = useState([]);

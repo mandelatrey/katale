@@ -1,18 +1,20 @@
 import { useState, useEffect } from 'react';
 import { CreditCard, Package, ArrowUpRight, ArrowDownRight, Plus, MoreHorizontal, Pencil, Trash2, Info } from './Icons';
-import { commodities } from '../constants';
+import { useCommodities } from '../hooks/useCommodities';
+import AddCommodityModal from './AddCommodityModal';
 import Tooltip from './Tooltip';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Card, CardHeader, CardContent } from './ui/card';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from './ui/dialog';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from './ui/dropdown-menu';
-import { Field, FieldGroup, FieldLabel, FieldSet, FieldLegend, FieldDescription, FieldError } from './ui/field';
+import { Field, FieldGroup, FieldLabel, FieldDescription, FieldError } from './ui/field';
 import { Input } from './ui/input';
 import { Textarea } from './ui/textarea';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectGroup, SelectLabel } from './ui/select';
-import * as marketsApi from '../api/markets.js';
 import * as transactionsApi from '../api/transactions.js';
+import * as usersApi from '../api/users.js';
+import { toE164 } from '../lib/phone.js';
 
 const UGX_TO_USD = 3700;
 
@@ -92,13 +94,152 @@ function StatusBadge({ value }) {
   return <Badge variant={value}>{value?.replace('_', ' ')}</Badge>;
 }
 
-const fieldLabelClass = "text-[11px] font-semibold uppercase tracking-[0.07em] text-[#6b7280]";
-const inputClass = "h-9 rounded-lg border-[#e5e7eb] bg-white text-[13px] text-[#111827] focus-visible:border-[#1a6b30] focus-visible:ring-[#1a6b30]/15";
-const triggerClass = "h-9 rounded-lg border-[#e5e7eb] bg-white text-[13px] font-medium text-[#111827]";
+// One-side (buyer or seller) block with a Company / External party toggle.
+// Company mode picks a team member from a dropdown; External mode collects
+// name + phone + location so a farmer/broker user can be upserted server-side.
+function PartyBlock({
+  side, party, onPartyChange,
+  userId, onUserIdChange,
+  name, onNameChange,
+  phone, onPhoneChange,
+  location, onLocationChange,
+  teamMembers, existingContacts, canPickCompany, canPickTeamMember, currentUser,
+  inputClass, triggerClass, labelClass,
+}) {
+  const title = side === 'buyer' ? 'Buyer' : 'Seller';
+  const namePlaceholder = side === 'buyer' ? 'Buyer name' : 'Seller name';
 
-function TransactionFormModal({ onClose, onSaved, initial }) {
+  return (
+    <div className="rounded-lg border border-[#f0f0f0] bg-white px-3 py-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className={labelClass}>{title}</span>
+        {canPickCompany && (
+          <div className="inline-flex overflow-hidden rounded-md border border-[#e5e7eb] text-[10px] font-semibold">
+            <button
+              type="button"
+              onClick={() => onPartyChange('company')}
+              className={
+                'px-2 py-[3px] transition-colors ' +
+                (party === 'company'
+                  ? 'bg-[#e6f2ea] text-[#0d3b1a]'
+                  : 'bg-white text-[#6b7280] hover:text-[#111827]')
+              }
+            >
+              Company
+            </button>
+            <button
+              type="button"
+              onClick={() => onPartyChange('external')}
+              className={
+                'px-2 py-[3px] transition-colors border-l border-[#e5e7eb] ' +
+                (party === 'external'
+                  ? 'bg-[#e6f2ea] text-[#0d3b1a]'
+                  : 'bg-white text-[#6b7280] hover:text-[#111827]')
+              }
+            >
+              External
+            </button>
+          </div>
+        )}
+      </div>
+
+      {party === 'company' ? (
+        canPickTeamMember ? (
+          <Field>
+            <Select value={userId || undefined} onValueChange={onUserIdChange}>
+              <SelectTrigger className={triggerClass}>
+                <SelectValue placeholder="Select team member" />
+              </SelectTrigger>
+              <SelectContent>
+                {teamMembers.length === 0 ? (
+                  <div className="px-2 py-2 text-[11px] text-[#9ca3af]">No team members available</div>
+                ) : (
+                  teamMembers.map((u) => (
+                    <SelectItem key={u._id} value={u._id}>
+                      {u.name} · {u.role}
+                    </SelectItem>
+                  ))
+                )}
+              </SelectContent>
+            </Select>
+          </Field>
+        ) : (
+          <div className="flex h-9 w-full items-center gap-2 rounded-lg border border-[#e5e7eb] bg-[#f9fafb] px-2.5 text-[12px] text-[#111827]">
+            <span className="font-medium">{currentUser?.name || 'You'}</span>
+            {currentUser?.role && (
+              <span className="rounded-sm bg-[#e6f2ea] px-1.5 py-[1px] text-[9px] font-semibold uppercase tracking-[0.05em] text-[#0d3b1a]">
+                {currentUser.role}
+              </span>
+            )}
+            <span className="ml-auto text-[10px] uppercase tracking-[0.05em] text-[#9ca3af]">Attached</span>
+          </div>
+        )
+      ) : (
+        <div className="flex flex-col gap-2">
+          {existingContacts && existingContacts.length > 0 && (
+            <Select
+              value={undefined}
+              onValueChange={(id) => {
+                const u = existingContacts.find(c => c._id === id);
+                if (!u) return;
+                onNameChange(u.name || '');
+                onPhoneChange(u.phoneE164 || '');
+                onLocationChange(u.location || '');
+              }}
+            >
+              <SelectTrigger className={triggerClass + ' text-[#1f8a3e]'}>
+                <SelectValue placeholder="Pick from existing contacts…" />
+              </SelectTrigger>
+              <SelectContent>
+                {existingContacts.map((u) => (
+                  <SelectItem key={u._id} value={u._id}>
+                    <span className="flex flex-col text-left">
+                      <span>{u.name} <span className="text-[10px] text-[#6b7280]">· {u.role}</span></span>
+                      <span className="font-mono text-[10px] text-[#9ca3af]">{u.phoneE164}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <Input
+            type="text"
+            placeholder={namePlaceholder}
+            value={name}
+            onChange={(e) => onNameChange(e.target.value)}
+            className={inputClass}
+          />
+          <Input
+            type="tel"
+            placeholder="Phone (e.g. 0700000000 or +256700000000)"
+            value={phone}
+            onChange={(e) => onPhoneChange(e.target.value)}
+            className={inputClass}
+          />
+          <Input
+            type="text"
+            placeholder="Location (e.g. Kalerwe, Kampala)"
+            value={location}
+            onChange={(e) => onLocationChange(e.target.value)}
+            className={inputClass}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+const fieldLabelClass = "text-[11px] font-semibold uppercase tracking-[0.07em] text-[#6b7280]";
+const inputClass = "h-9 rounded-lg border-[#e5e7eb] bg-white text-[12px] text-[#111827] placeholder:text-[#9ca3af] focus-visible:border-[#1a6b30] focus-visible:ring-[#1a6b30]/15";
+const triggerClass = "h-9 rounded-lg border-[#e5e7eb] bg-white text-[12px] font-medium text-[#111827]";
+
+function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
+  const { commodities, add: addCommodity } = useCommodities();
+  const canManageCommodities =
+    currentUser?.role === 'admin' || !!currentUser?.permissions?.canManageCommodities;
+  const [showAddCommodity, setShowAddCommodity] = useState(false);
+  const [pendingCommodityKey, setPendingCommodityKey] = useState(null);
   const isEdit = !!initial;
-  const [markets, setMarkets]   = useState([]);
   const [saving, setSaving]     = useState(false);
   const [formError, setFormError] = useState(null);
 
@@ -107,33 +248,71 @@ function TransactionFormModal({ onClose, onSaved, initial }) {
     commodity: initial.commodity || 'maize',
     quantity: String(initial.quantity ?? ''),
     unitPrice: String(initial.unitPrice ?? ''),
-    fromMarket: initial.fromMarket?._id || initial.fromMarket || '',
-    toMarket: initial.toMarket?._id || initial.toMarket || '',
     buyer: initial.buyer || '',
     seller: initial.seller || '',
+    buyerParty: initial.buyerUser ? 'company' : 'external',
+    sellerParty: initial.sellerUser ? 'company' : 'external',
+    buyerUserId: initial.buyerUser?._id || initial.buyerUser || '',
+    sellerUserId: initial.sellerUser?._id || initial.sellerUser || '',
+    buyerPhone: initial.buyerUser?.phoneE164 || '',
+    sellerPhone: initial.sellerUser?.phoneE164 || '',
+    buyerLocation: initial.buyerUser?.location || '',
+    sellerLocation: initial.sellerUser?.location || '',
     status: initial.status || 'pending',
     notes: initial.notes || '',
     paymentMethod: '', paymentProvider: '',
   } : {
     type: 'buy', commodity: 'maize', quantity: '', unitPrice: '',
-    fromMarket: '', toMarket: '', buyer: '', seller: '',
+    buyer: '', seller: '',
+    buyerParty: 'external', sellerParty: 'external',
+    buyerUserId: '', sellerUserId: '',
+    buyerPhone: '', sellerPhone: '',
+    buyerLocation: '', sellerLocation: '',
     status: 'pending', notes: '',
     paymentMethod: '', paymentProvider: '',
   });
 
-  const [betweenMarkets, setBetweenMarkets] = useState(() =>
-    initial ? !!(initial.fromMarket || initial.toMarket) : true
-  );
+  // Team members (staff + admin) — used to populate the "Company" party
+  // dropdown. Only fetched when the current user has permission to list
+  // users (staff/admin); brokers get an empty list and are effectively
+  // limited to the External flow.
+  const [teamMembers, setTeamMembers] = useState([]);
+  // Existing farmers/brokers already in the DB — offered as a quick-pick on
+  // the External side so operators don't have to re-type contacts they've
+  // already recorded.
+  const [existingContacts, setExistingContacts] = useState([]);
+  const canPickCompany =
+    currentUser?.role === 'admin' || currentUser?.role === 'staff';
+  // Only admins may attach another team member. Everyone else is auto-attached
+  // to their own userId when they pick the Company party.
+  const canPickTeamMember = currentUser?.role === 'admin';
 
   useEffect(() => {
-    marketsApi.listMarkets()
-      .then((m) => setMarkets(Array.isArray(m) ? m : []))
+    if (!canPickCompany) return;
+    usersApi.listUsers({})
+      .then((users) => {
+        const list = Array.isArray(users) ? users : [];
+        setTeamMembers(list.filter(u => u.role === 'staff' || u.role === 'admin'));
+        setExistingContacts(list.filter(u => u.role === 'farmer' || u.role === 'broker'));
+      })
       .catch(() => {});
-  }, []);
+  }, [canPickCompany]);
 
   function set(key, val) {
     setForm(f => ({ ...f, [key]: val }));
   }
+
+  // After adding a new commodity, wait until the refreshed commodities list
+  // contains it before selecting it — Radix Select drops values that don't
+  // match any SelectItem, and the list + form state can commit in separate
+  // React renders across the async boundary of add() -> refetch().
+  useEffect(() => {
+    if (!pendingCommodityKey) return;
+    if (commodities.some(c => c.key === pendingCommodityKey)) {
+      setForm(f => ({ ...f, commodity: pendingCommodityKey }));
+      setPendingCommodityKey(null);
+    }
+  }, [pendingCommodityKey, commodities]);
 
   const total = form.quantity && form.unitPrice
     ? Math.round(Number(form.quantity) * Number(form.unitPrice)).toLocaleString()
@@ -143,6 +322,7 @@ function TransactionFormModal({ onClose, onSaved, initial }) {
     e.preventDefault();
     setFormError(null);
     if (!form.quantity || !form.unitPrice) { setFormError('Quantity and unit price are required'); return; }
+    if (!isEdit && !form.paymentMethod) { setFormError('Payment method is required'); return; }
 
     setSaving(true);
     try {
@@ -151,10 +331,16 @@ function TransactionFormModal({ onClose, onSaved, initial }) {
         commodity: form.commodity,
         quantity: Number(form.quantity),
         unitPrice: Number(form.unitPrice),
-        fromMarket: betweenMarkets ? (form.fromMarket || undefined) : undefined,
-        toMarket:   betweenMarkets ? (form.toMarket   || undefined) : undefined,
         buyer:   form.buyer   || undefined,
         seller:  form.seller  || undefined,
+        buyerParty:  form.buyerParty,
+        sellerParty: form.sellerParty,
+        buyerUserId:  form.buyerParty  === 'company' ? (form.buyerUserId  || undefined) : undefined,
+        sellerUserId: form.sellerParty === 'company' ? (form.sellerUserId || undefined) : undefined,
+        buyerPhone:     form.buyerParty  === 'external' ? (toE164(form.buyerPhone)  || undefined) : undefined,
+        sellerPhone:    form.sellerParty === 'external' ? (toE164(form.sellerPhone) || undefined) : undefined,
+        buyerLocation:  form.buyerParty  === 'external' ? (form.buyerLocation  || undefined) : undefined,
+        sellerLocation: form.sellerParty === 'external' ? (form.sellerLocation || undefined) : undefined,
         status:  form.status,
         notes:   form.notes   || undefined,
         paymentMethod:   form.paymentMethod   || undefined,
@@ -181,7 +367,7 @@ function TransactionFormModal({ onClose, onSaved, initial }) {
       <DialogContent className="!max-w-[640px] max-h-[90vh] overflow-y-auto border-none bg-transparent p-0 shadow-none ring-0">
         <Card className="overflow-hidden rounded-xl border border-[#e5e7eb] bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)]">
           <CardHeader className="space-y-1 border-b border-[#f3f4f6] px-6 pt-5 pb-4">
-            <DialogTitle className="text-base font-bold tracking-[-0.01em] text-[#111827]">{isEdit ? 'Edit Transaction' : 'New Transaction'}</DialogTitle>
+            <DialogTitle className="text-[17px] font-bold tracking-[-0.015em] text-[#0f172a]">{isEdit ? 'Edit Transaction' : 'New Transaction'}</DialogTitle>
             <DialogDescription className="text-xs text-[#6b7280]">
               {isEdit ? `Update details for ${initial.transactionId || 'this trade'}` : 'Record a commodity trade transaction'}
             </DialogDescription>
@@ -205,7 +391,18 @@ function TransactionFormModal({ onClose, onSaved, initial }) {
                     </Select>
                   </Field>
                   <Field>
-                    <FieldLabel htmlFor="txn-commodity" className={fieldLabelClass}>Commodity</FieldLabel>
+                    <div className="flex items-center justify-between">
+                      <FieldLabel htmlFor="txn-commodity" className={fieldLabelClass}>Commodity</FieldLabel>
+                      {canManageCommodities && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAddCommodity(true)}
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1f8a3e] hover:text-[#166b30]"
+                        >
+                          <Plus size={11} /> Add new
+                        </button>
+                      )}
+                    </div>
                     <Select value={form.commodity} onValueChange={v => set('commodity', v)}>
                       <SelectTrigger id="txn-commodity" className={triggerClass}>
                         <SelectValue />
@@ -232,72 +429,63 @@ function TransactionFormModal({ onClose, onSaved, initial }) {
 
                 <Field>
                   <FieldLabel className={fieldLabelClass}>Total Amount</FieldLabel>
-                  <div className="flex h-9 w-full items-center rounded-lg border border-[#e5e7eb] bg-[#f9fafb] px-2.5 font-mono text-[13px] font-semibold text-[#111827]">
+                  <div className="flex h-9 w-full items-center rounded-lg border border-[#e5e7eb] bg-[#f9fafb] px-2.5 font-mono text-[12px] font-semibold text-[#111827]">
                     {total !== '—' ? `UGX ${total}` : <span className="font-normal text-[#9ca3af]">—</span>}
                   </div>
                 </Field>
 
-                {/* Markets */}
-                <div className="flex items-center justify-between rounded-lg border border-[#e5e7eb] bg-[#f9fafb] px-3 py-2">
-                  <div className="flex flex-col">
-                    <span className={fieldLabelClass}>Between markets</span>
-                    <span className="mt-0.5 text-[11px] text-[#6b7280]">
-                      Turn off if this trade is between individuals
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={betweenMarkets}
-                    onClick={() => setBetweenMarkets(v => !v)}
-                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a6b30]/25 ${
-                      betweenMarkets ? 'bg-[#1a6b30]' : 'bg-[#d1d5db]'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                        betweenMarkets ? 'translate-x-4' : 'translate-x-0.5'
-                      }`}
-                    />
-                  </button>
-                </div>
-                {betweenMarkets && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field>
-                      <FieldLabel htmlFor="txn-from" className={fieldLabelClass}>From Market</FieldLabel>
-                      <Select value={form.fromMarket} onValueChange={v => set('fromMarket', v)}>
-                        <SelectTrigger id="txn-from" className={triggerClass}>
-                          <SelectValue placeholder="Select market" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {markets.map(m => <SelectItem key={m._id} value={m._id}>{m.name}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="txn-to" className={fieldLabelClass}>To Market</FieldLabel>
-                      <Select value={form.toMarket} onValueChange={v => set('toMarket', v)}>
-                        <SelectTrigger id="txn-to" className={triggerClass}>
-                          <SelectValue placeholder="Select market" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {markets.map(m => <SelectItem key={m._id} value={m._id}>{m.name}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    </Field>
-                  </div>
-                )}
-
                 {/* Parties */}
-                <div className="grid grid-cols-2 gap-3">
-                  <Field>
-                    <FieldLabel htmlFor="txn-buyer" className={fieldLabelClass}>Buyer</FieldLabel>
-                    <Input id="txn-buyer" type="text" placeholder="Buyer name" value={form.buyer} onChange={e => set('buyer', e.target.value)} className={inputClass} />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="txn-seller" className={fieldLabelClass}>Seller</FieldLabel>
-                    <Input id="txn-seller" type="text" placeholder="Seller name" value={form.seller} onChange={e => set('seller', e.target.value)} className={inputClass} />
-                  </Field>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <PartyBlock
+                    side="buyer"
+                    party={form.buyerParty}
+                    onPartyChange={(p) => setForm(f => ({
+                      ...f,
+                      buyerParty: p,
+                      buyerUserId: p === 'company' && !f.buyerUserId && currentUser?.id ? currentUser.id : f.buyerUserId,
+                    }))}
+                    userId={form.buyerUserId}
+                    onUserIdChange={(v) => set('buyerUserId', v)}
+                    name={form.buyer}
+                    onNameChange={(v) => set('buyer', v)}
+                    phone={form.buyerPhone}
+                    onPhoneChange={(v) => set('buyerPhone', v)}
+                    location={form.buyerLocation}
+                    onLocationChange={(v) => set('buyerLocation', v)}
+                    teamMembers={teamMembers}
+                    existingContacts={existingContacts}
+                    canPickCompany={canPickCompany}
+                    canPickTeamMember={canPickTeamMember}
+                    currentUser={currentUser}
+                    inputClass={inputClass}
+                    triggerClass={triggerClass}
+                    labelClass={fieldLabelClass}
+                  />
+                  <PartyBlock
+                    side="seller"
+                    party={form.sellerParty}
+                    onPartyChange={(p) => setForm(f => ({
+                      ...f,
+                      sellerParty: p,
+                      sellerUserId: p === 'company' && !f.sellerUserId && currentUser?.id ? currentUser.id : f.sellerUserId,
+                    }))}
+                    userId={form.sellerUserId}
+                    onUserIdChange={(v) => set('sellerUserId', v)}
+                    name={form.seller}
+                    onNameChange={(v) => set('seller', v)}
+                    phone={form.sellerPhone}
+                    onPhoneChange={(v) => set('sellerPhone', v)}
+                    location={form.sellerLocation}
+                    onLocationChange={(v) => set('sellerLocation', v)}
+                    teamMembers={teamMembers}
+                    existingContacts={existingContacts}
+                    canPickCompany={canPickCompany}
+                    canPickTeamMember={canPickTeamMember}
+                    currentUser={currentUser}
+                    inputClass={inputClass}
+                    triggerClass={triggerClass}
+                    labelClass={fieldLabelClass}
+                  />
                 </div>
 
                 {/* Status */}
@@ -315,45 +503,39 @@ function TransactionFormModal({ onClose, onSaved, initial }) {
                   </Select>
                 </Field>
 
-                {/* Payment (optional) — only when creating a new transaction */}
+                {/* Payment method — required when creating a new transaction */}
                 {!isEdit && (
-                <FieldSet className="rounded-lg border border-[#f3f4f6] bg-[#f9fafb] px-4 py-3.5">
-                  <FieldLegend className="mb-0 px-1 text-[11px] font-semibold uppercase tracking-[0.07em] text-[#6b7280]">Payment (optional)</FieldLegend>
-                  <FieldGroup className="gap-3">
-                    <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field>
+                      <FieldLabel htmlFor="txn-method" className={fieldLabelClass}>Payment Method</FieldLabel>
+                      <Select value={form.paymentMethod || undefined} onValueChange={v => { set('paymentMethod', v); set('paymentProvider', ''); }}>
+                        <SelectTrigger id="txn-method" className={triggerClass}>
+                          <SelectValue placeholder="Select payment method" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {PAYMENT_METHODS.map(m => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                    {providers.length > 0 && (
                       <Field>
-                        <FieldLabel htmlFor="txn-method" className={fieldLabelClass}>Payment Method</FieldLabel>
-                        <Select value={form.paymentMethod || 'none'} onValueChange={v => { set('paymentMethod', v === 'none' ? '' : v); set('paymentProvider', ''); }}>
-                          <SelectTrigger id="txn-method" className={triggerClass}>
-                            <SelectValue />
+                        <FieldLabel htmlFor="txn-provider" className={fieldLabelClass}>Provider</FieldLabel>
+                        <Select value={form.paymentProvider || undefined} onValueChange={v => set('paymentProvider', v)}>
+                          <SelectTrigger id="txn-provider" className={triggerClass}>
+                            <SelectValue placeholder="Select provider" />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="none">No payment yet</SelectItem>
-                            {PAYMENT_METHODS.map(m => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
+                            {providers.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}
                           </SelectContent>
                         </Select>
                       </Field>
-                      {providers.length > 0 && (
-                        <Field>
-                          <FieldLabel htmlFor="txn-provider" className={fieldLabelClass}>Provider</FieldLabel>
-                          <Select value={form.paymentProvider} onValueChange={v => set('paymentProvider', v)}>
-                            <SelectTrigger id="txn-provider" className={triggerClass}>
-                              <SelectValue placeholder="Select provider" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {providers.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}
-                            </SelectContent>
-                          </Select>
-                        </Field>
-                      )}
-                    </div>
+                    )}
                     {form.paymentMethod && (
-                      <FieldDescription className="text-[11px]">
+                      <FieldDescription className="col-span-2 -mt-1 text-[11px]">
                         A pending payment of UGX {total} will be created and linked to this transaction.
                       </FieldDescription>
                     )}
-                  </FieldGroup>
-                </FieldSet>
+                  </div>
                 )}
 
                 {/* Notes */}
@@ -390,12 +572,22 @@ function TransactionFormModal({ onClose, onSaved, initial }) {
           </CardContent>
         </Card>
       </DialogContent>
+      {showAddCommodity && (
+        <AddCommodityModal
+          onClose={() => setShowAddCommodity(false)}
+          onSave={async ({ label }) => {
+            const created = await addCommodity({ label });
+            if (created?.key) setPendingCommodityKey(created.key);
+          }}
+        />
+      )}
     </Dialog>
   );
 }
 
 export default function TransactionsView({ currency = 'UGX', isMobile = false, currentUser = null }) {
   const isAdmin = currentUser?.role === 'admin';
+  const { commodities } = useCommodities();
   const [transactions, setTransactions] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -469,6 +661,7 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
   }
 
   const pillStyle = (active) => ({
+    display: 'inline-flex', alignItems: 'center', gap: 6, lineHeight: 1,
     padding: '4px 12px', borderRadius: 6, fontSize: 11, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit',
     border: active ? '1px solid rgba(26,107,48,0.3)' : '1px solid #e5e7eb',
     backgroundColor: active ? '#e6f2ea' : '#fff', color: active ? '#0d3b1a' : '#4b5563', transition: 'all 0.15s',
@@ -544,7 +737,7 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
             <button style={pillStyle(commodityFilter === 'all')} onClick={() => setCommodityFilter('all')}>All Commodities</button>
             {commodities.map(c => (
               <button key={c.key} style={pillStyle(commodityFilter === c.key)} onClick={() => setCommodityFilter(c.key)}>
-                <span style={{ marginRight: 3 }}>{c.icon}</span>{c.label}
+                <span style={{ display: 'inline-flex', alignItems: 'center' }}>{c.icon}</span>{c.label}
               </button>
             ))}
           </div>
@@ -572,7 +765,19 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
               {filtered.map(t => {
                 const comm = commodities.find(c => c.key === t.commodity);
                 return (
-                  <div key={t._id} className="mob-card relative">
+                  <div
+                    key={t._id}
+                    className="mob-card relative cursor-pointer"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setDetailsTxn(t)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setDetailsTxn(t);
+                      }
+                    }}
+                  >
                     <div className="mob-card-row">
                       <span className="mob-card-name" style={{ display: 'inline-flex', alignItems: 'center', gap: 16, minWidth: 0 }}>
                         <span style={{ fontFamily: 'var(--font-mono)' }}>{t.transactionId}</span>
@@ -581,7 +786,7 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
                           {comm?.label || t.commodity}
                         </span>
                       </span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                         <StatusBadge value={t.status} />
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
@@ -621,6 +826,9 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
                       {(t.fromMarket?.name || t.toMarket?.name) && (
                         <span> · {t.fromMarket?.name || '?'} → {t.toMarket?.name || '?'}</span>
                       )}
+                      {t.createdBy?.name && (
+                        <span> · Added by {t.createdBy.name}</span>
+                      )}
                     </div>
                   </div>
                 );
@@ -650,13 +858,14 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
                     <Tooltip text={tip}><span>{h}</span></Tooltip>
                   </th>
                 ))}
+                <th style={{ width: 44, padding: '10px 16px' }}><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 Array(8).fill(0).map((_, i) => (
                   <tr key={i} style={{ borderBottom: '1px solid #f9fafb' }}>
-                    {Array(9).fill(0).map((_, j) => (
+                    {Array(10).fill(0).map((_, j) => (
                       <td key={j} style={{ padding: '12px 16px' }}>
                         <div className="dash-skeleton" style={{ height: 14, borderRadius: 4, width: j === 0 ? 90 : 70 }} />
                       </td>
@@ -664,12 +873,15 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
                   </tr>
                 ))
               ) : filtered.length === 0 ? (
-                <tr><td colSpan={9} style={{ textAlign: 'center', padding: 32, color: '#9ca3af' }}>No transactions found</td></tr>
+                <tr><td colSpan={10} style={{ textAlign: 'center', padding: 32, color: '#9ca3af' }}>No transactions found</td></tr>
               ) : (
                 filtered.map(t => {
                   const comm = commodities.find(c => c.key === t.commodity);
                   return (
-                    <tr key={t._id} style={{ borderBottom: '1px solid #f9fafb' }}
+                    <tr
+                      key={t._id}
+                      style={{ borderBottom: '1px solid #f9fafb', cursor: 'pointer' }}
+                      onClick={() => setDetailsTxn(t)}
                       onMouseEnter={e => e.currentTarget.style.backgroundColor = '#fafafa'}
                       onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}>
                       <td style={{ padding: '12px 16px', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)', color: '#6b7280' }}>{t.transactionId}</td>
@@ -691,6 +903,35 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
                         {t.fromMarket?.name || '—'} → {t.toMarket?.name || '—'}
                       </td>
                       <td style={{ padding: '12px 16px' }}><StatusBadge value={t.status} /></td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label="Transaction actions"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#6b7280] hover:bg-[#f3f4f6] hover:text-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a6b30]/25"
+                            >
+                              <MoreHorizontal size={16} />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="min-w-[160px]">
+                            <DropdownMenuItem onSelect={() => setDetailsTxn(t)} className="gap-2 text-[13px]">
+                              <Info size={14} /> View details
+                            </DropdownMenuItem>
+                            {isAdmin && (
+                              <>
+                                <DropdownMenuItem onSelect={() => setEditTxn(t)} className="gap-2 text-[13px]">
+                                  <Pencil size={14} /> Edit
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onSelect={() => setDeleteTxn(t)} className="gap-2 text-[13px] text-[#dc2626] focus:bg-[#fef2f2] focus:text-[#b91c1c]">
+                                  <Trash2 size={14} /> Delete
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </td>
                     </tr>
                   );
                 })
@@ -710,6 +951,7 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
         <TransactionFormModal
           onClose={() => setShowModal(false)}
           onSaved={handleSaved}
+          currentUser={currentUser}
         />
       )}
 
@@ -718,6 +960,7 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
           initial={editTxn}
           onClose={() => setEditTxn(null)}
           onSaved={handleSaved}
+          currentUser={currentUser}
         />
       )}
 
@@ -743,7 +986,37 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
 }
 
 function TransactionDetailsModal({ txn, fmtAmount, fmtDate, onClose }) {
+  const { commodities } = useCommodities();
   const comm = commodities.find(c => c.key === txn.commodity);
+  const partyCell = (name, user) => {
+    if (!name) return '—';
+    if (user) {
+      return (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span>{name}</span>
+          {user.phoneE164 && (
+            <span className="font-mono text-[11px] text-[#6b7280] normal-case">{user.phoneE164}</span>
+          )}
+          {user.role && user.role !== 'farmer' && (
+            <span className="rounded-sm bg-[#e6f2ea] px-1.5 py-[1px] text-[9px] font-semibold uppercase tracking-[0.05em] text-[#0d3b1a]">
+              {user.role}
+            </span>
+          )}
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex flex-wrap items-center gap-2">
+        <span>{name}</span>
+        <span
+          title="No user record linked to this name. Add a phone number to link them."
+          className="rounded-sm bg-[#fef3c7] px-1.5 py-[1px] text-[9px] font-semibold uppercase tracking-[0.05em] text-[#92400e] normal-case"
+        >
+          Unlinked
+        </span>
+      </span>
+    );
+  };
   const rows = [
     ['Transaction ID', txn.transactionId],
     ['Date', fmtDate(txn.date)],
@@ -754,16 +1027,26 @@ function TransactionDetailsModal({ txn, fmtAmount, fmtDate, onClose }) {
     ['Total', fmtAmount(txn.totalAmount)],
     ['From', txn.fromMarket?.name || '—'],
     ['To', txn.toMarket?.name || '—'],
-    ['Buyer', txn.buyer || '—'],
-    ['Seller', txn.seller || '—'],
+    ['Buyer', partyCell(txn.buyer, txn.buyerUser)],
+    ['Seller', partyCell(txn.seller, txn.sellerUser)],
     ['Status', txn.status?.replace('_', ' ')],
+    ['Added by', txn.createdBy ? (
+      <span className="inline-flex flex-wrap items-center gap-2 normal-case">
+        <span>{txn.createdBy.name}</span>
+        {txn.createdBy.role && (
+          <span className="rounded-sm bg-[#e6f2ea] px-1.5 py-[1px] text-[9px] font-semibold uppercase tracking-[0.05em] text-[#0d3b1a]">
+            {txn.createdBy.role}
+          </span>
+        )}
+      </span>
+    ) : <span className="normal-case text-[#9ca3af]">System</span>],
   ];
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="!max-w-[480px] max-h-[90vh] overflow-y-auto border-none bg-transparent p-0 shadow-none ring-0">
         <Card className="overflow-hidden rounded-xl border border-[#e5e7eb] bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)]">
           <CardHeader className="space-y-1 border-b border-[#f3f4f6] px-6 pt-5 pb-4">
-            <DialogTitle className="text-base font-bold tracking-[-0.01em] text-[#111827]">Transaction Details</DialogTitle>
+            <DialogTitle className="text-[17px] font-bold tracking-[-0.015em] text-[#0f172a]">Transaction Details</DialogTitle>
             <DialogDescription className="text-xs text-[#6b7280]">
               {txn.transactionId}
             </DialogDescription>
@@ -783,6 +1066,12 @@ function TransactionDetailsModal({ txn, fmtAmount, fmtDate, onClose }) {
                 </div>
               )}
             </dl>
+            {((txn.buyer && !txn.buyerUser) || (txn.seller && !txn.sellerUser)) && (
+              <div className="mx-6 mb-4 rounded-md border border-[#fde68a] bg-[#fffbeb] px-3 py-2.5 text-[11px] leading-relaxed text-[#92400e]">
+                <span className="mr-1 font-semibold uppercase tracking-[0.05em]">Unlinked</span>
+                means the name was recorded on this transaction but no user record exists in the platform yet — the phone number wasn&apos;t supplied at the time. To link them, edit this transaction and add the person&apos;s phone number in the buyer or seller block; a farmer user will be created (or matched to an existing phone) and attached to this trade.
+              </div>
+            )}
             <div className="flex justify-end border-t border-[#f3f4f6] px-6 py-4">
               <Button
                 variant="outline"
@@ -805,7 +1094,7 @@ function DeleteConfirmModal({ txn, saving, onCancel, onConfirm }) {
       <DialogContent className="!max-w-[400px] border-none bg-transparent p-0 shadow-none ring-0">
         <Card className="overflow-hidden rounded-xl border border-[#e5e7eb] bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)]">
           <CardHeader className="space-y-1 border-b border-[#f3f4f6] px-6 pt-5 pb-4">
-            <DialogTitle className="text-base font-bold tracking-[-0.01em] text-[#111827]">Delete transaction?</DialogTitle>
+            <DialogTitle className="text-[17px] font-bold tracking-[-0.015em] text-[#0f172a]">Delete transaction?</DialogTitle>
             <DialogDescription className="text-xs text-[#6b7280]">
               {txn.transactionId} will be permanently removed along with any linked payment records. This cannot be undone.
             </DialogDescription>

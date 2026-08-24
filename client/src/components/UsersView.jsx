@@ -13,6 +13,7 @@ function EyeIcon({ open }) {
   );
 }
 import * as usersApi from '../api/users.js';
+import PhoneInput from './PhoneInput.jsx';
 
 const ROLE_LABELS = {
   admin:   { label: 'Admin',       color: '#1f8a3e', bg: '#e6f2ea' },
@@ -30,12 +31,13 @@ const CATEGORIES = [
 ];
 
 const PERMISSIONS = [
-  { key: 'canViewCommodities',  label: 'View Commodities'  },
-  { key: 'canViewTransactions', label: 'View Transactions' },
-  { key: 'canViewPayments',     label: 'View Payments'     },
-  { key: 'canViewReports',      label: 'View Reports'      },
-  { key: 'canViewStatements',   label: 'View Statements'   },
-  { key: 'canAddUsers',         label: 'Add Users'         },
+  { key: 'canViewCommodities',   label: 'View Commodities'   },
+  { key: 'canViewTransactions',  label: 'View Transactions'  },
+  { key: 'canViewPayments',      label: 'View Payments'      },
+  { key: 'canViewReports',       label: 'View Reports'       },
+  { key: 'canViewStatements',    label: 'View Statements'    },
+  { key: 'canAddUsers',          label: 'Add Users'          },
+  { key: 'canManageCommodities', label: 'Manage Commodities' },
 ];
 
 function RoleBadge({ role }) {
@@ -232,6 +234,7 @@ function AddUserModal({ onClose, onSave, defaultRole }) {
       canViewCommodities: true,
       canViewTransactions: false,
       canViewPayments: false, canViewReports: false, canViewStatements: false,
+      canAddUsers: false, canManageCommodities: false,
     },
   });
   const [revealPassword, setRevealPassword] = useState(false);
@@ -306,12 +309,11 @@ function AddUserModal({ onClose, onSave, defaultRole }) {
             />
           </div>
           <div>
-            <label style={labelStyle}>Phone (E.164 format)</label>
-            <input
-              style={inputStyle} required
-              placeholder="+256700000000"
+            <label style={labelStyle}>Phone</label>
+            <PhoneInput
+              size="sm"
               value={form.phoneE164}
-              onChange={e => setForm(f => ({ ...f, phoneE164: e.target.value }))}
+              onChange={(v) => setForm(f => ({ ...f, phoneE164: v }))}
             />
           </div>
           <div>

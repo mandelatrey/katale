@@ -1,0 +1,35 @@
+# Local development database for Agribridge.
+#
+# This is a developer tool only. It is NOT referenced by Vercel or any
+# production deploy — Vercel reads vercel.json, not this file, and runs
+# the server as a Node serverless function against the Atlas URI stored
+# in its own environment settings.
+#
+# Bound to 127.0.0.1 so the port is not exposed on the LAN. No auth is
+# configured — safe on a dev machine, unsafe if you ever change the bind
+# address. Data persists in the named volume across `docker compose down`.
+#
+# Quickstart:
+#   docker compose up -d mongo
+#   # then in server/.env:
+#   #   MONGODB_URI=mongodb://localhost:27017/agribridge-dev
+#   npm run seed && npm run seed:pages
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: agribridge-dev-mongo
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - agribridge-dev-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  agribridge-dev-data:

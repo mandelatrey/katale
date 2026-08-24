@@ -8,6 +8,7 @@ import {
   deleteTransaction,
 } from "../services/transactions.js";
 import { handler, actorFromRequest } from "../lib/routeAdapter.js";
+import { requireAuth } from "../middleware/requireAuth.js";
 
 const router = express.Router();
 
@@ -28,6 +29,7 @@ router.get(
 
 router.post(
   "/",
+  requireAuth,
   handler(async (req, res) => {
     const txn = await createTransaction(req.body, actorFromRequest(req));
     res.status(201).json(txn);
@@ -36,6 +38,7 @@ router.post(
 
 router.put(
   "/:id",
+  requireAuth,
   handler((req) =>
     updateTransaction(
       { id: req.params.id, ...req.body },
@@ -46,6 +49,7 @@ router.put(
 
 router.delete(
   "/:id",
+  requireAuth,
   handler((req) => deleteTransaction({ id: req.params.id }, actorFromRequest(req))),
 );
 
