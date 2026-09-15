@@ -233,6 +233,13 @@ const fieldLabelClass = "text-[11px] font-semibold uppercase tracking-[0.07em] t
 const inputClass = "h-9 rounded-lg border-[#e5e7eb] bg-white text-[12px] text-[#111827] placeholder:text-[#9ca3af] focus-visible:border-[#1a6b30] focus-visible:ring-[#1a6b30]/15";
 const triggerClass = "h-9 rounded-lg border-[#e5e7eb] bg-white text-[12px] font-medium text-[#111827]";
 
+function localDateInputValue(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
   const { commodities, add: addCommodity } = useCommodities();
   const canManageCommodities =
@@ -263,6 +270,7 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
     paymentMethod: '', paymentProvider: '',
   } : {
     type: 'buy', commodity: 'maize', quantity: '', unitPrice: '',
+    date: localDateInputValue(),
     buyer: '', seller: '',
     buyerParty: 'external', sellerParty: 'external',
     buyerUserId: '', sellerUserId: '',
@@ -331,6 +339,7 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
         commodity: form.commodity,
         quantity: Number(form.quantity),
         unitPrice: Number(form.unitPrice),
+        date: !isEdit ? form.date : undefined,
         buyer:   form.buyer   || undefined,
         seller:  form.seller  || undefined,
         buyerParty:  form.buyerParty,
@@ -377,7 +386,7 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
             <form onSubmit={handleSubmit} className="flex flex-col gap-5 px-6 pt-5 pb-6">
               <FieldGroup>
                 {/* Trade details */}
-                <div className="grid grid-cols-2 gap-3">
+                <div className={`grid grid-cols-1 gap-3 ${isEdit ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
                   <Field>
                     <FieldLabel htmlFor="txn-type" className={fieldLabelClass}>Type</FieldLabel>
                     <Select value={form.type} onValueChange={v => set('type', v)}>
@@ -414,6 +423,20 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
                       </SelectContent>
                     </Select>
                   </Field>
+                  {!isEdit && (
+                    <Field>
+                      <FieldLabel htmlFor="txn-date" className={fieldLabelClass}>Transaction Date</FieldLabel>
+                      <Input
+                        id="txn-date"
+                        type="date"
+                        max={localDateInputValue()}
+                        value={form.date}
+                        onChange={e => set('date', e.target.value)}
+                        required
+                        className={inputClass}
+                      />
+                    </Field>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">

@@ -17,6 +17,24 @@ const phoneE164 = z
 
 const partyEnum = z.enum(["company", "external"]);
 
+// Dates from the date picker are calendar days, not timestamps. Store them
+// at midday UTC so they render as the selected day in all supported timezones.
+const calendarDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD")
+  .superRefine((value, ctx) => {
+    const [year, month, day] = value.split("-").map(Number);
+    const candidate = new Date(Date.UTC(year, month - 1, day, 12));
+    if (
+      candidate.getUTCFullYear() !== year ||
+      candidate.getUTCMonth() !== month - 1 ||
+      candidate.getUTCDate() !== day
+    ) {
+      ctx.addIssue({ code: "custom", message: "date must be valid" });
+    }
+  })
+  .transform((value) => new Date(`${value}T12:00:00.000Z`));
+
 export const listTransactionsSchema = paginationSchema.extend({
   commodity: z.string().trim().min(1).optional(),
   status: statusEnum.optional(),
@@ -28,6 +46,7 @@ export const createTransactionSchema = z.object({
   commodity: z.string().trim().min(1),
   quantity: z.coerce.number().positive(),
   unitPrice: z.coerce.number().positive(),
+  date: calendarDate.optional(),
   currency: z.string().trim().min(1).default("UGX"),
   fromMarket: objectId.optional(),
   toMarket: objectId.optional(),

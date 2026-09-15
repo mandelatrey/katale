@@ -50,6 +50,24 @@ describe("transactions service", () => {
     expect(payments[0].status).toBe("pending");
   });
 
+  it("uses the selected date for a backfilled transaction and its payment", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const txn = await createTransaction(
+      {
+        type: "buy",
+        commodity: "Maize",
+        quantity: 25,
+        unitPrice: 1500,
+        date: "2026-08-12",
+        paymentMethod: "cash",
+      },
+      actor,
+    );
+    const payment = await Payment.findOne({ transaction: txn._id });
+    expect(txn.date.toISOString()).toBe("2026-08-12T12:00:00.000Z");
+    expect(payment.date.toISOString()).toBe("2026-08-12T12:00:00.000Z");
+  });
+
   it("listTransactions filters by status", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
     await Transaction.create([
