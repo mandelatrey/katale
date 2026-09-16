@@ -429,6 +429,15 @@ async function seed() {
     sweet_potatoes: "Sweet Potato",
     sorghum: "Sorghum",
     millet: "Millet",
+    water_melons: "Water Melons", passion_fruits: "Passion Fruits", beet_roots: "Beet Roots", local_lemon: "Local Lemon", tangerine: "Tangerine", strawberries: "Strawberries", pineapples: "Pineapples", papaya: "Papaya", jackfruit: "Jackfruit", local_oranges: "Local Oranges", tamarind: "Tamarind", dragon_fruit: "Dragon Fruit",
+    sukuma_wiki: "Sukuma Wiki", nakati: "Nakati", dodo_red: "Dodo - Red", dodo_green: "Dodo - Green", spider_plant_ejjobo: "Spider Plant (Ejjobo)", egg_plants_green_white: "Egg Plants (Green & White)", red_onions: "Red Onions", coriander: "Coriander", french_beans: "French Beans", baby_marrow_courgette: "Baby Marrow (Courgette)", okra: "Okra", pumpkins: "Pumpkins", cabbages: "Cabbages", broccoli: "Broccoli", garlic: "Garlic", fresh_beans: "Fresh Beans", dry_beans: "Dry Beans", yellow_pepper: "Yellow Pepper", green_pepper: "Green Pepper", tomatoes: "Tomatoes", mushrooms: "Mushrooms", cauliflower: "Cauliflower", cucumber: "Cucumber",
+    bananas_gonja: "Bananas (Gonja)", bananas_bogoya: "Bananas (Bogoya)", bananas_kivuuvu: "Bananas (Kivuuvu)", bananas_ndiizi: "Bananas (Ndiizi)", yams_bwaise: "Yams (Bwaise)", irish_potatoes: "Irish Potatoes", carrots: "Carrots",
+    turmeric: "Turmeric", rosemary: "Rosemary", ginger: "Ginger",
+    nile_perch_whole: "Nile Perch (Whole)", nile_perch_kg: "Nile Perch (Kg)", nile_perch_fillet: "Nile Perch Fillet", tilapia_whole: "Tilapia (Whole)", tilapia_kg: "Tilapia (Kg)", tilapia_fillet: "Tilapia Fillet", silver_fish_mukene: "Silver Fish (Mukene)",
+    rabbit_meat: "Rabbit Meat", chicken_whole: "Chicken (Whole)", chicken_kg: "Chicken (Kg)", chicken_eggs: "Chicken Eggs",
+    banana_leaves: "Banana Leaves", banana_fibre: "Banana Fibre", cocoa: "Cocoa", maize_flour: "Maize Flour", sugar_cane: "Sugar Cane",
+    firewood: "Firewood", sawlogs: "Sawlogs", timber: "Timber", sawdust: "Sawdust",
+    tofu: "Tofu", ghee: "Ghee", smoked_fish: "Smoked Fish", salted_sun_dried_fish: "Salted / Sun-Dried Fish", soya_beans: "Soya Beans",
   };
   for (const [key, label] of Object.entries(commodityLabels)) {
     await Commodity.updateOne(

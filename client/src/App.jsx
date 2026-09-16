@@ -170,7 +170,7 @@ function App() {
   const [desktopSearch, setDesktopSearch] = useState('');
   const location = useLocation();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('commodities'); // bottom tab active item
+  const [activeTab, setActiveTab] = useState('transactions'); // bottom tab active item
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [showAllCommodities, setShowAllCommodities] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
@@ -461,13 +461,14 @@ function App() {
       {!isMobile && location.pathname !== ROUTES.MAP && (
         <div style={{ flex: 1, flexDirection: 'column', minHeight: 0, overflow: 'hidden', display: 'flex' }}>
           <Routes>
+            <Route path="/" element={<Navigate to={ROUTES.TRANSACTIONS} replace />} />
             <Route path={ROUTES.TRANSACTIONS} element={<TransactionsView currency={currency} currentUser={user} />} />
             <Route path={ROUTES.PAYMENTS} element={<PaymentsView currency={currency} />} />
             <Route path={ROUTES.REPORTS} element={<ReportsView currency={currency} />} />
             <Route path={ROUTES.STATEMENTS} element={<StatementsView currency={currency} />} />
             <Route path={ROUTES.USERS} element={<UsersView currentUser={user} />} />
             <Route path={ROUTES.ARCHITECTURE} element={<ArchitectureView />} />
-            <Route path="*" element={<Navigate to={ROUTES.MAP} replace />} />
+            <Route path="*" element={<Navigate to={ROUTES.TRANSACTIONS} replace />} />
           </Routes>
         </div>
       )}

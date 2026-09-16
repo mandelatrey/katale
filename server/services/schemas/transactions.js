@@ -75,6 +75,7 @@ export const createTransactionSchema = z.object({
 export const updateTransactionSchema = z
   .object({
     status: statusEnum.optional(),
+    date: calendarDate.optional(),
     buyer: z.string().trim().min(1).nullable().optional(),
     seller: z.string().trim().min(1).nullable().optional(),
     notes: z.string().trim().max(2000).nullable().optional(),

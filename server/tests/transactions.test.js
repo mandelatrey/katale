@@ -5,6 +5,7 @@ import Payment from "../models/Payment.js";
 import {
   createTransaction,
   listTransactions,
+  updateTransaction,
 } from "../services/transactions.js";
 import { hasMongo } from "./setup.js";
 
@@ -66,6 +67,36 @@ describe("transactions service", () => {
     const payment = await Payment.findOne({ transaction: txn._id });
     expect(txn.date.toISOString()).toBe("2026-08-12T12:00:00.000Z");
     expect(payment.date.toISOString()).toBe("2026-08-12T12:00:00.000Z");
+  });
+
+  it("allows an admin to correct a transaction date", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const txn = await createTransaction(
+      { type: "buy", commodity: "Maize", quantity: 25, unitPrice: 1500 },
+      actor,
+    );
+
+    const updated = await updateTransaction(
+      { id: txn._id.toString(), date: "2026-08-12" },
+      { ...actor, role: "admin" },
+    );
+
+    expect(updated.date.toISOString()).toBe("2026-08-12T12:00:00.000Z");
+  });
+
+  it("rejects transaction-date changes from non-admin users", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const txn = await createTransaction(
+      { type: "buy", commodity: "Maize", quantity: 25, unitPrice: 1500 },
+      actor,
+    );
+
+    await expect(
+      updateTransaction(
+        { id: txn._id.toString(), date: "2026-08-12" },
+        { ...actor, role: "staff" },
+      ),
+    ).rejects.toMatchObject({ status: 403 });
   });
 
   it("listTransactions filters by status", async (ctx) => {

@@ -10,6 +10,17 @@ import * as commoditiesApi from "../api/commodities.js";
 const FALLBACK_ICON = <Leaf size={16} className="text-green-700" />;
 const iconByKey = Object.fromEntries(fallbackCommodities.map((c) => [c.key, c.icon]));
 
+function mergeWithFallback(list) {
+  // Keep shipped catalog updates available even while an existing database is
+  // waiting for its next seed run; server records still override matching keys.
+  const remoteByKey = new Map(list.map((commodity) => [commodity.key, commodity]));
+  const fallbackKeys = new Set(fallbackCommodities.map((commodity) => commodity.key));
+  return [
+    ...fallbackCommodities.map((commodity) => ({ ...commodity, ...remoteByKey.get(commodity.key) })),
+    ...list.filter((commodity) => !fallbackKeys.has(commodity.key)),
+  ];
+}
+
 function withIcons(list) {
   return list.map((c) => ({
     key: c.key,
@@ -31,7 +42,7 @@ export function CommoditiesProvider({ children }) {
     try {
       const data = await commoditiesApi.list();
       if (Array.isArray(data) && data.length > 0) {
-        setCommodities(withIcons(data));
+        setCommodities(withIcons(mergeWithFallback(data)));
       } else {
         // Empty response — keep hardcoded fallback so the UI never shows an
         // empty picker just because seeding hasn't run.

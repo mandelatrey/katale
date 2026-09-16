@@ -1,5 +1,5 @@
 export const ROUTES = {
-  MAP:          '/',
+  MAP:          '/commodities',
   TRANSACTIONS: '/transactions',
   PAYMENTS:     '/payments',
   REPORTS:      '/reports',

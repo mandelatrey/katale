@@ -216,9 +216,13 @@ export async function deleteTransaction(params, _actor) {
   return { ok: true };
 }
 
-export async function updateTransaction({ id, ...data }, _actor) {
+export async function updateTransaction({ id, ...data }, actor) {
   const { id: tid } = parse(transactionIdSchema, { id }, "transaction id");
   const update = parse(updateTransactionSchema, data, "transaction update");
+
+  if (update.date && actor?.role !== "admin") {
+    throw forbidden("only admins can change a transaction date");
+  }
 
   // Zod lets callers pass null to clear a ref; mongoose wants undefined.
   const clean = {};

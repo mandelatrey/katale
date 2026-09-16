@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { CreditCard, Package, ArrowUpRight, ArrowDownRight, Plus, MoreHorizontal, Pencil, Trash2, Info } from './Icons';
+import { CreditCard, Package, ArrowUpRight, ArrowDownRight, Plus, MoreHorizontal, Pencil, Trash2, Info, List } from './Icons';
 import { useCommodities } from '../hooks/useCommodities';
 import AddCommodityModal from './AddCommodityModal';
 import Tooltip from './Tooltip';
@@ -7,11 +7,11 @@ import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Card, CardHeader, CardContent } from './ui/card';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from './ui/dialog';
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from './ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from './ui/dropdown-menu';
 import { Field, FieldGroup, FieldLabel, FieldDescription, FieldError } from './ui/field';
 import { Input } from './ui/input';
 import { Textarea } from './ui/textarea';
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectGroup, SelectLabel } from './ui/select';
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from './ui/select';
 import * as transactionsApi from '../api/transactions.js';
 import * as usersApi from '../api/users.js';
 import { toE164 } from '../lib/phone.js';
@@ -31,6 +31,14 @@ const PAYMENT_PROVIDERS = {
   cash: ['Cash'],
   cheque: ['Stanbic Bank', 'DFCU Bank', 'Centenary Bank'],
 };
+
+const TRANSACTION_STATUSES = ['all', 'pending', 'confirmed', 'in_transit', 'delivered', 'cancelled'];
+
+function statusLabel(status) {
+  return status === 'all'
+    ? 'All Statuses'
+    : status.replace('_', ' ').replace(/\b\w/g, char => char.toUpperCase());
+}
 
 function SummaryCard({ icon, label, value, sub, trend, color = '#1f8a3e', loading, isMobile }) {
   const trendUp = trend > 0;
@@ -240,6 +248,13 @@ function localDateInputValue(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
+function transactionDateInputValue(date) {
+  const parsed = new Date(date);
+  return Number.isNaN(parsed.getTime())
+    ? localDateInputValue()
+    : parsed.toISOString().slice(0, 10);
+}
+
 function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
   const { commodities, add: addCommodity } = useCommodities();
   const canManageCommodities =
@@ -247,6 +262,7 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
   const [showAddCommodity, setShowAddCommodity] = useState(false);
   const [pendingCommodityKey, setPendingCommodityKey] = useState(null);
   const isEdit = !!initial;
+  const canEditDate = isEdit && currentUser?.role === 'admin';
   const [saving, setSaving]     = useState(false);
   const [formError, setFormError] = useState(null);
 
@@ -255,6 +271,7 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
     commodity: initial.commodity || 'maize',
     quantity: String(initial.quantity ?? ''),
     unitPrice: String(initial.unitPrice ?? ''),
+    date: transactionDateInputValue(initial.date),
     buyer: initial.buyer || '',
     seller: initial.seller || '',
     buyerParty: initial.buyerUser ? 'company' : 'external',
@@ -339,7 +356,7 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
         commodity: form.commodity,
         quantity: Number(form.quantity),
         unitPrice: Number(form.unitPrice),
-        date: !isEdit ? form.date : undefined,
+        date: (!isEdit || canEditDate) ? form.date : undefined,
         buyer:   form.buyer   || undefined,
         seller:  form.seller  || undefined,
         buyerParty:  form.buyerParty,
@@ -386,7 +403,7 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
             <form onSubmit={handleSubmit} className="flex flex-col gap-5 px-6 pt-5 pb-6">
               <FieldGroup>
                 {/* Trade details */}
-                <div className={`grid grid-cols-1 gap-3 ${isEdit ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
+                <div className={`grid grid-cols-1 gap-3 ${(!isEdit || canEditDate) ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                   <Field>
                     <FieldLabel htmlFor="txn-type" className={fieldLabelClass}>Type</FieldLabel>
                     <Select value={form.type} onValueChange={v => set('type', v)}>
@@ -423,7 +440,7 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
                       </SelectContent>
                     </Select>
                   </Field>
-                  {!isEdit && (
+                  {(!isEdit || canEditDate) && (
                     <Field>
                       <FieldLabel htmlFor="txn-date" className={fieldLabelClass}>Transaction Date</FieldLabel>
                       <Input
@@ -683,15 +700,9 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
     return new Date(d).toLocaleDateString('en-UG', { day: 'numeric', month: 'short', year: '2-digit' });
   }
 
-  const pillStyle = (active) => ({
-    display: 'inline-flex', alignItems: 'center', gap: 6, lineHeight: 1,
-    padding: '4px 12px', borderRadius: 6, fontSize: 11, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit',
-    border: active ? '1px solid rgba(26,107,48,0.3)' : '1px solid #e5e7eb',
-    backgroundColor: active ? '#e6f2ea' : '#fff', color: active ? '#0d3b1a' : '#4b5563', transition: 'all 0.15s',
-  });
-
   const totalVolume = stats?.totalVolume || 0;
   const totalValue  = stats?.totalValue  || 0;
+  const activeFilterCount = Number(commodityFilter !== 'all') + Number(statusFilter !== 'all');
 
   return (
     <div className="dashboard">
@@ -722,57 +733,60 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
       )}
 
       {/* Filters */}
-      {isMobile ? (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <Select value={commodityFilter} onValueChange={setCommodityFilter}>
-            <SelectTrigger className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectLabel>Filter by commodity</SelectLabel>
-                <SelectItem value="all">All Commodities</SelectItem>
-                {commodities.map(c => (
-                  <SelectItem key={c.key} value={c.key} icon={c.icon}>{c.label}</SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectLabel>Filter by status</SelectLabel>
-                {['all', 'pending', 'confirmed', 'in_transit', 'delivered', 'cancelled'].map(s => (
-                  <SelectItem key={s} value={s}>
-                    {s === 'all' ? 'All Status' : s.replace('_', ' ').replace(/\b\w/g, c => c.toUpperCase())}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </div>
-      ) : (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-            <button style={pillStyle(commodityFilter === 'all')} onClick={() => setCommodityFilter('all')}>All Commodities</button>
-            {commodities.map(c => (
-              <button key={c.key} style={pillStyle(commodityFilter === c.key)} onClick={() => setCommodityFilter(c.key)}>
-                <span style={{ display: 'inline-flex', alignItems: 'center' }}>{c.icon}</span>{c.label}
-              </button>
-            ))}
-          </div>
-          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-            {['all', 'pending', 'confirmed', 'in_transit', 'delivered', 'cancelled'].map(s => (
-              <button key={s} style={pillStyle(statusFilter === s)} onClick={() => setStatusFilter(s)}>
-                {s === 'all' ? 'All Status' : s.replace('_', ' ').replace(/\b\w/g, c => c.toUpperCase())}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      <div className="flex justify-end">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label="Filter transactions"
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#e5e7eb] bg-white px-3 text-xs font-semibold text-[#374151] shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:bg-[#f9fafb] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a6b30]/25"
+            >
+              <List size={16} />
+              <span>Filters</span>
+              {activeFilterCount > 0 && (
+                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#1a6b30] px-1 text-[10px] text-white">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-[min(92vw,42rem)] overflow-hidden p-0">
+            <div className="border-b border-[#e5e7eb] p-1.5">
+              <DropdownMenuItem
+                onSelect={() => {
+                  setCommodityFilter('all');
+                  setStatusFilter('all');
+                }}
+                disabled={activeFilterCount === 0}
+                className="w-full justify-center font-semibold text-[#1a6b30] focus:bg-[#e6f2ea] focus:text-[#155a28]"
+              >
+                Clear filters
+              </DropdownMenuItem>
+            </div>
+            <div className="grid grid-cols-2 divide-x divide-[#e5e7eb]">
+              <div className="max-h-[min(70vh,34rem)] overflow-y-auto p-1.5">
+                <DropdownMenuLabel>Commodity</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={commodityFilter} onValueChange={setCommodityFilter}>
+                  <DropdownMenuRadioItem value="all">All Commodities</DropdownMenuRadioItem>
+                  {commodities.map(c => (
+                    <DropdownMenuRadioItem key={c.key} value={c.key} className="whitespace-normal">
+                      <span className="mr-2 inline-flex shrink-0 items-center">{c.icon}</span>{c.label}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </div>
+              <div className="max-h-[min(70vh,34rem)] overflow-y-auto p-1.5">
+                <DropdownMenuLabel>Status</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={statusFilter} onValueChange={setStatusFilter}>
+                  {TRANSACTION_STATUSES.map(status => (
+                    <DropdownMenuRadioItem key={status} value={status}>{statusLabel(status)}</DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </div>
+            </div>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
 
       {/* Table (desktop) / Cards (mobile) */}
       {isMobile ? (
@@ -846,9 +860,6 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
                     </div>
                     <div className="mob-card-meta">
                       {fmtDate(t.date)} · {t.quantity.toLocaleString()} kg
-                      {(t.fromMarket?.name || t.toMarket?.name) && (
-                        <span> · {t.fromMarket?.name || '?'} → {t.toMarket?.name || '?'}</span>
-                      )}
                       {t.createdBy?.name && (
                         <span> · Added by {t.createdBy.name}</span>
                       )}
@@ -874,7 +885,6 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
                   { h: 'Qty (kg)',   tip: 'How many kilograms were traded' },
                   { h: 'Unit Price', tip: 'The price per kilogram at the time of the trade' },
                   { h: 'Total',      tip: 'The total money value of this trade' },
-                  { h: 'Route',      tip: 'Where the goods came from and where they went' },
                   { h: 'Status',     tip: 'Where this trade is in the process — agreed, on the road, or delivered' },
                 ].map(({ h, tip }) => (
                   <th key={h} style={{ textAlign: 'left', padding: '10px 16px', fontSize: 'var(--text-2xs)', fontWeight: 'var(--weight-bold)', color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.07em', whiteSpace: 'nowrap' }}>
@@ -888,7 +898,7 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
               {loading ? (
                 Array(8).fill(0).map((_, i) => (
                   <tr key={i} style={{ borderBottom: '1px solid #f9fafb' }}>
-                    {Array(10).fill(0).map((_, j) => (
+                    {Array(9).fill(0).map((_, j) => (
                       <td key={j} style={{ padding: '12px 16px' }}>
                         <div className="dash-skeleton" style={{ height: 14, borderRadius: 4, width: j === 0 ? 90 : 70 }} />
                       </td>
@@ -896,7 +906,7 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
                   </tr>
                 ))
               ) : filtered.length === 0 ? (
-                <tr><td colSpan={10} style={{ textAlign: 'center', padding: 32, color: '#9ca3af' }}>No transactions found</td></tr>
+                <tr><td colSpan={9} style={{ textAlign: 'center', padding: 32, color: '#9ca3af' }}>No transactions found</td></tr>
               ) : (
                 filtered.map(t => {
                   const comm = commodities.find(c => c.key === t.commodity);
@@ -921,9 +931,6 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
                       </td>
                       <td style={{ padding: '12px 16px', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)', fontWeight: 'var(--weight-semibold)', color: 'var(--gray-900)' }}>
                         {fmtAmount(t.totalAmount)}
-                      </td>
-                      <td style={{ padding: '12px 16px', color: 'var(--gray-500)', fontSize: 'var(--text-xs)', whiteSpace: 'nowrap' }}>
-                        {t.fromMarket?.name || '—'} → {t.toMarket?.name || '—'}
                       </td>
                       <td style={{ padding: '12px 16px' }}><StatusBadge value={t.status} /></td>
                       <td style={{ padding: '8px 12px', textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
