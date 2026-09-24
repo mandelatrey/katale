@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import mongoose from "mongoose";
 import { formatReply } from "../whatsapp/formatter.js";
 import { parseIntent } from "../whatsapp/intents/parse.js";
+import { classifyIntent } from "../whatsapp/intents/classify.js";
 import { route } from "../whatsapp/router.js";
 import {
   getSessionStore,
@@ -14,6 +15,14 @@ import Transaction from "../models/Transaction.js";
 import { hasMongo } from "./setup.js";
 
 describe("whatsapp intent parser", () => {
+  it("returns a confidence-gated classification for free-form messages", () => {
+    expect(classifyIntent("how much is maize at Nakasero")).toMatchObject({
+      intent: "price_check",
+      source: "rules",
+    });
+    expect(classifyIntent("tell me something interesting").intent).toBe("unknown");
+  });
+
   it("maps greetings to help", () => {
     expect(parseIntent("hi", null).kind).toBe("help");
     expect(parseIntent("HELP", null).kind).toBe("help");
@@ -28,6 +37,13 @@ describe("whatsapp intent parser", () => {
     expect(parseIntent("price of maize", null)).toEqual({
       kind: "price_check",
       args: { commodity: "maize" },
+    });
+  });
+
+  it("accepts a natural-language price question without guessing its values", () => {
+    expect(parseIntent("how much is maize at Nakasero", null)).toEqual({
+      kind: "price_check",
+      args: { commodity: "maize", market: "nakasero" },
     });
   });
 
@@ -196,8 +212,8 @@ describe.skipIf(!hasMongo())("whatsapp router (DB-backed)", () => {
 
 describe("whatsapp formatter", () => {
   it("renders known kinds and falls back for unknown ones", () => {
-    expect(formatReply({ kind: "help" })).toMatch(/price of/i);
-    expect(formatReply({ kind: "unknown" })).toMatch(/HELP/);
+    expect(formatReply({ kind: "help" })).toMatch(/price/i);
+    expect(formatReply({ kind: "unknown" })).toMatch(/PRICE/);
     expect(formatReply({ kind: "not_implemented" })).toMatch(/isn't wired/);
     expect(formatReply({ kind: "error", message: "boom" })).toBe("boom");
     expect(formatReply({ kind: "mystery" })).toMatch(/didn't understand/);

@@ -1,9 +1,21 @@
 // Meta Cloud API WhatsApp provider.
+import crypto from "node:crypto";
 
 const GRAPH_API_VERSION = "v19.0";
 const GRAPH_API_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
 
 export const metaProvider = {
+  name: "meta",
+  verifyRequest(req) {
+    if (process.env.WHATSAPP_REQUIRE_SIGNATURES !== "1") return true;
+    const secret = process.env.META_APP_SECRET;
+    const signature = req.get("x-hub-signature-256");
+    if (!secret || !signature?.startsWith("sha256=") || !req.rawBody) return false;
+    const expected = `sha256=${crypto.createHmac("sha256", secret).update(req.rawBody).digest("hex")}`;
+    const actual = Buffer.from(signature);
+    const expectedBuffer = Buffer.from(expected);
+    return actual.length === expectedBuffer.length && crypto.timingSafeEqual(actual, expectedBuffer);
+  },
   /**
    * Parse inbound webhook payload from Meta Cloud API.
    * Returns normalized message or null if not a user message.
@@ -37,6 +49,7 @@ export const metaProvider = {
       return {
         fromPhoneE164,
         text: message.text?.body || "",
+        messageId: message.id,
       };
     }
 

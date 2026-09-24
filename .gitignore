@@ -9,6 +9,7 @@ client/node_modules/*/*/
 
 .env
 .env.local
+!server/.env.example
 
 dist/
 build/
@@ -38,3 +39,4 @@ server/.env
 .env.*
 !.env.example
 server/.env
+server/.env.example

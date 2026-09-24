@@ -1,4 +1,4 @@
-import { parseIntent } from "./intents/parse.js";
+import { parseIntentAsync } from "./intents/parse.js";
 import { listLatestPrices } from "../services/commodities.js";
 import { listMarkets, listNearbyMarkets } from "../services/markets.js";
 import { listPayments } from "../services/payments.js";
@@ -17,7 +17,7 @@ const IDLE = { state: "idle", data: {} };
  * }} ctx
  */
 export async function route(ctx) {
-  const intent = parseIntent(ctx.message.text, ctx.session);
+  const intent = await parseIntentAsync(ctx.message.text, ctx.session);
 
   const { actor, user } = ctx;
 

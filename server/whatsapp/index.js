@@ -14,6 +14,7 @@ import { route } from "./router.js";
 import { getSessionStore } from "./sessions.js";
 import { formatReply } from "./formatter.js";
 import { providerFromRequest } from "./providers/index.js";
+import { claimInboundMessage } from "./idempotency.js";
 import { formatReplyAI } from "../ai/index.js";
 import "../ai/systemPrompt.js";
 
@@ -66,6 +67,7 @@ router.post("/webhook", async (req, res) => {
   // --- Phase 1: identify provider + parse the inbound message ---------------
   try {
     provider = providerFromRequest(req);
+    if (!provider.verifyRequest(req)) return res.status(403).end();
     message = await provider.parseInbound(req);
   } catch (err) {
     console.error("[whatsapp] parseInbound failed:", err);
@@ -75,6 +77,12 @@ router.post("/webhook", async (req, res) => {
   if (!message) {
     // Provider couldn't parse (status callback, non-message event, etc.).
     return res.status(200).end();
+  }
+  try {
+    if (!(await claimInboundMessage(provider.name, message.messageId))) return res.status(200).end();
+  } catch (err) {
+    console.error("[whatsapp] idempotency check failed:", err);
+    return res.status(503).end();
   }
 
   // --- Phase 2: build the reply ---------------------------------------------

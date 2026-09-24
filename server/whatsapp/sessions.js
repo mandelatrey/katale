@@ -36,11 +36,35 @@ function createInMemoryStore() {
   };
 }
 
-// TODO(whatsapp): swap this out for a Mongoose-backed store once the
-// webhook moves beyond "works on one dev machine". Schema should be
-// { phoneE164 (unique), state, data, updatedAt } with a TTL index on
-// updatedAt of ~30 min so stale sessions auto-clean.
-let store = createInMemoryStore();
+// Mongo is used whenever the app has a database connection; memory remains a
+// deliberate local/test fallback so pure parser tests need no database.
+async function mongoStore() {
+  const { default: mongoose } = await import("mongoose");
+  if (mongoose.connection.readyState !== 1) return null;
+  const { default: WhatsappSession } = await import("../models/WhatsappSession.js");
+  return {
+    async load(phoneE164) {
+      const doc = await WhatsappSession.findOne({ phoneE164 }).lean();
+      return doc ? { state: doc.state, data: doc.data ?? {}, history: doc.history, updatedAt: doc.updatedAt?.getTime?.() ?? Date.now() } : null;
+    },
+    async save(phoneE164, session) {
+      await WhatsappSession.findOneAndUpdate(
+        { phoneE164 },
+        { $set: { state: session.state, data: session.data ?? {}, history: session.history, updatedAt: new Date() } },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      );
+    },
+    async clear(phoneE164) { await WhatsappSession.deleteOne({ phoneE164 }); },
+  };
+}
+
+const memoryStore = createInMemoryStore();
+const adaptiveStore = {
+  async load(phone) { const active = (await mongoStore()) ?? memoryStore; return active.load(phone); },
+  async save(phone, session) { const active = (await mongoStore()) ?? memoryStore; return active.save(phone, session); },
+  async clear(phone) { const active = (await mongoStore()) ?? memoryStore; return active.clear(phone); },
+};
+let store = adaptiveStore;
 
 export function getSessionStore() {
   return store;

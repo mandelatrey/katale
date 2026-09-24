@@ -1,4 +1,21 @@
+import crypto from "node:crypto";
+
+function signaturesRequired() { return process.env.WHATSAPP_REQUIRE_SIGNATURES === "1"; }
+
 export const twilioProvider = {
+  name: "twilio",
+  verifyRequest(req) {
+    if (!signaturesRequired()) return true;
+    const token = process.env.TWILIO_AUTH_TOKEN;
+    const signature = req.get("x-twilio-signature");
+    if (!token || !signature) return false;
+    const url = process.env.TWILIO_WEBHOOK_URL || `${req.protocol}://${req.get("host")}${req.originalUrl}`;
+    const payload = Object.keys(req.body ?? {}).sort().reduce((value, key) => `${value}${key}${req.body[key]}`, url);
+    const expected = crypto.createHmac("sha1", token).update(payload).digest("base64");
+    const actual = Buffer.from(signature);
+    const expectedBuffer = Buffer.from(expected);
+    return actual.length === expectedBuffer.length && crypto.timingSafeEqual(actual, expectedBuffer);
+  },
   /**
    * Parse inbound webhook payload from Twilio.
    * Twilio sends application/x-www-form-urlencoded data.
@@ -30,6 +47,7 @@ export const twilioProvider = {
     return {
       fromPhoneE164,
       text,
+      messageId: body.MessageSid,
       mediaUrls: mediaUrls.length > 0 ? mediaUrls : undefined,
     };
   },

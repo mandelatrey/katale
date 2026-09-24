@@ -21,7 +21,7 @@ const MONGODB_URI =
   process.env.MONGODB_URI || "mongodb://localhost:27017/uganda-markets";
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ verify: (req, _res, buffer) => { req.rawBody = Buffer.from(buffer); } }));
 app.use(express.urlencoded({ extended: true })); // For Twilio form-encoded webhooks
 
 // Serverless cold starts hit /api/* before mongoose has finished connecting,

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { providerFromRequest } from "../whatsapp/providers/index.js";
 import { twilioProvider } from "../whatsapp/providers/twilio.js";
 import { metaProvider } from "../whatsapp/providers/meta.js";
+import crypto from "node:crypto";
 
 const fakeReq = ({ headers = {}, body = {} } = {}) => ({
   get: (name) => headers[name.toLowerCase()],
@@ -44,5 +45,22 @@ describe("providerFromRequest", () => {
   it("sendOutbound throws when credentials are missing", async () => {
     await expect(metaProvider.sendOutbound({ to: "+256700000001", text: "hi" }))
       .rejects.toThrow(/not configured/);
+  });
+
+  it("verifies signed Twilio form requests when enforcement is enabled", () => {
+    const previous = process.env.WHATSAPP_REQUIRE_SIGNATURES;
+    const token = process.env.TWILIO_AUTH_TOKEN;
+    process.env.WHATSAPP_REQUIRE_SIGNATURES = "1";
+    process.env.TWILIO_AUTH_TOKEN = "test-token";
+    const url = "https://example.test/api/whatsapp/webhook";
+    const body = { Body: "hi", From: "whatsapp:+256700000001" };
+    const signed = `${url}BodyhiFromwhatsapp:+256700000001`;
+    const signature = crypto.createHmac("sha1", "test-token").update(signed).digest("base64");
+    const headers = { "x-twilio-signature": signature };
+    const req = { ...fakeReq({ headers, body }), protocol: "https", originalUrl: "/api/whatsapp/webhook" };
+    req.get = (name) => name.toLowerCase() === "host" ? "example.test" : headers[name.toLowerCase()];
+    expect(twilioProvider.verifyRequest(req)).toBe(true);
+    process.env.WHATSAPP_REQUIRE_SIGNATURES = previous;
+    process.env.TWILIO_AUTH_TOKEN = token;
   });
 });
