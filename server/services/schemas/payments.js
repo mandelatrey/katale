@@ -10,3 +10,7 @@ export const listPaymentsSchema = paginationSchema.extend({
 });
 
 export const paymentIdSchema = z.object({ id: objectId });
+
+export const updatePaymentStatusSchema = paymentIdSchema.extend({
+  status: statusEnum,
+});

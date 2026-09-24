@@ -24,6 +24,10 @@ app.use(cors());
 app.use(express.json({ verify: (req, _res, buffer) => { req.rawBody = Buffer.from(buffer); } }));
 app.use(express.urlencoded({ extended: true })); // For Twilio form-encoded webhooks
 
+// WhatsApp webhooks must be acknowledged without waiting for the database.
+// Twilio reports a slow or failed fetch as error 11200 and retries the event.
+app.use("/api/whatsapp", whatsappRoutes);
+
 // Serverless cold starts hit /api/* before mongoose has finished connecting,
 // which causes mongoose to buffer the query and eventually time out (~10s).
 // On Vercel, containers are frozen between invocations and Atlas closes idle
@@ -78,7 +82,6 @@ app.use("/api/transactions", transactionRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/reports", reportRoutes);
 app.use("/api/statements", statementRoutes);
-app.use("/api/whatsapp", whatsappRoutes);
 app.use("/api/intelligence", intelligenceRoutes);
 
 app.get("/api/health", (req, res) => {

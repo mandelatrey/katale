@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import Payment from "../models/Payment.js";
-import { listPayments, getPaymentStats } from "../services/payments.js";
+import {
+  listPayments,
+  getPaymentStats,
+  updatePaymentStatus,
+} from "../services/payments.js";
 import { hasMongo } from "./setup.js";
 
 describe("payments service", () => {
@@ -34,5 +38,26 @@ describe("payments service", () => {
     const stats = await getPaymentStats({}, null);
     expect(stats.totalCollected).toBe(500);
     expect(stats.totalPending).toBe(300);
+  });
+
+  it("updatePaymentStatus changes a payment status", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const payment = await Payment.create({
+      paymentId: "P3",
+      amount: 700,
+      method: "cash",
+      status: "pending",
+    });
+
+    const updated = await updatePaymentStatus(
+      { id: payment._id.toString(), status: "completed" },
+      null,
+    );
+
+    expect(updated.status).toBe("completed");
+    await expect(updatePaymentStatus(
+      { id: payment._id.toString(), status: "not-a-status" },
+      null,
+    )).rejects.toThrow();
   });
 });

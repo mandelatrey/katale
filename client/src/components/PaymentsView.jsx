@@ -20,6 +20,7 @@ export default function PaymentsView({ currency = 'UGX', isMobile = false }) {
   const [statusFilter, setStatusFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [updatingPaymentId, setUpdatingPaymentId] = useState(null);
 
   useEffect(() => {
     async function fetchData() {
@@ -104,8 +105,32 @@ export default function PaymentsView({ currency = 'UGX', isMobile = false }) {
 
   const copy = text => text && navigator.clipboard?.writeText(text);
 
+  async function changePaymentStatus(payment, status) {
+    setUpdatingPaymentId(payment._id);
+    try {
+      const updated = await paymentsApi.updatePaymentStatus(payment._id, status);
+      setPayments(current => current.map(item => item._id === updated._id ? updated : item));
+      setStats(await paymentsApi.getPaymentStats());
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUpdatingPaymentId(null);
+    }
+  }
+
   const rowActions = p => (
     <RowMenu label={`Actions for ${p.paymentId}`}>
+      {Object.entries(PAYMENT_STATUS).filter(([status]) => status !== p.status).map(([status, meta]) => (
+        <DropdownMenuItem
+          key={status}
+          onSelect={() => changePaymentStatus(p, status)}
+          disabled={updatingPaymentId === p._id}
+          className="gap-2 text-[13px]"
+        >
+          <meta.icon size={14} /> Mark as {meta.label.toLowerCase()}
+        </DropdownMenuItem>
+      ))}
+      <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={() => copy(p.paymentId)} className="gap-2 text-[13px]"><Copy size={14} /> Copy payment ID</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => copy(p.reference)} disabled={!p.reference} className="gap-2 text-[13px]"><Copy size={14} /> Copy reference</DropdownMenuItem>
     </RowMenu>

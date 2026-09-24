@@ -67,9 +67,11 @@ export async function startVerification(phoneE164) {
  * @returns {Promise<{ status: "approved" | "pending" | "canceled", valid: boolean }>}
  */
 export async function checkVerification(phoneE164, code) {
-  const body = await twilioPost("/VerificationCheck", {
-    To: phoneE164,
-    Code: code,
-  });
-  return { status: body.status, valid: body.status === "approved" };
+  try {
+    const body = await twilioPost("/VerificationCheck", { To: phoneE164, Code: code });
+    return { status: body.status, valid: body.status === "approved" };
+  } catch (err) {
+    if (err.status === 404) return { status: "expired", valid: false };
+    throw err;
+  }
 }
