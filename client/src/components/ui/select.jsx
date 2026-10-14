@@ -50,7 +50,7 @@ const SelectContent = React.forwardRef(
         <SelectPrimitive.ScrollUpButton className="flex cursor-default items-center justify-center py-1 text-[#6b7280]">
           <ChevronUp className="h-3.5 w-3.5" />
         </SelectPrimitive.ScrollUpButton>
-        <SelectPrimitive.Viewport className="p-1.5">
+        <SelectPrimitive.Viewport className="p-1.5 max-h-[260px] overflow-y-auto">
           {children}
         </SelectPrimitive.Viewport>
         <SelectPrimitive.ScrollDownButton className="flex cursor-default items-center justify-center py-1 text-[#6b7280]">

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Plus, Pencil, Trash2, Info } from './Icons';
 import { useCommodities } from '../hooks/useCommodities';
 import AddCommodityModal from './AddCommodityModal';
@@ -205,6 +205,122 @@ function transactionDateInputValue(date) {
     : parsed.toISOString().slice(0, 10);
 }
 
+// Searchable combobox for the commodity field — replaces Radix Select which
+// steals focus from an embedded input on every state change.
+function CommodityCombobox({ value, onValueChange, commodities, id }) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const containerRef = useRef(null);
+  const inputRef = useRef(null);
+  const listRef = useRef(null);
+
+  const filtered = useMemo(() =>
+    commodities.filter(c => c.label.toLowerCase().includes(search.toLowerCase())),
+    [commodities, search]
+  );
+
+  const selected = commodities.find(c => c.key === value);
+
+  // Focus the input immediately when the dropdown opens
+  useEffect(() => {
+    if (open) {
+      // Small delay so the DOM is ready
+      const t = setTimeout(() => inputRef.current?.focus(), 10);
+      return () => clearTimeout(t);
+    } else {
+      setSearch('');
+    }
+  }, [open]);
+
+  // Close on outside click
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [open]);
+
+  const select = useCallback((key) => {
+    onValueChange(key);
+    setOpen(false);
+  }, [onValueChange]);
+
+  return (
+    <div ref={containerRef} style={{ position: 'relative' }}>
+      {/* Trigger */}
+      <button
+        id={id}
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        className={[
+          'group flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg border border-[#e5e7eb] bg-white pl-3.5 pr-3 py-2',
+          'text-[13px] font-semibold tracking-[-0.01em] text-[#111827] outline-none transition-all',
+          'shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-[#d1d5db]',
+          open ? 'border-[#1a6b30] ring-[3px] ring-[#1a6b30]/15' : '',
+        ].join(' ')}
+      >
+        <span className="flex items-center gap-2">
+          {selected && <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-[#1a6b30]">{selected.icon}</span>}
+          <span>{selected?.label ?? <span className="text-[#9ca3af] font-normal">Select commodity</span>}</span>
+        </span>
+        <svg className={`h-4 w-4 shrink-0 text-[#6b7280] transition-transform duration-150 ${open ? 'rotate-180 text-[#1a6b30]' : ''}`} viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd"/></svg>
+      </button>
+
+      {/* Dropdown panel */}
+      {open && (
+        <div
+          className="absolute left-0 right-0 z-[3100] mt-1.5 rounded-lg border border-[#e5e7eb] bg-white shadow-[0_12px_32px_-8px_rgba(15,23,42,0.14),0_4px_8px_-4px_rgba(15,23,42,0.06)]"
+          style={{ top: '100%' }}
+        >
+          {/* Search input */}
+          <div className="px-2 pt-2 pb-1">
+            <input
+              ref={inputRef}
+              className="w-full rounded-md border border-[#e5e7eb] bg-[#f9fafb] px-2.5 py-1.5 text-[12px] text-[#111827] placeholder:text-[#9ca3af] outline-none focus:border-[#1a6b30] focus:ring-2 focus:ring-[#1a6b30]/15"
+              placeholder="Search commodities…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Escape') { setOpen(false); }
+                if (e.key === 'Enter' && filtered.length > 0) { select(filtered[0].key); }
+              }}
+            />
+          </div>
+          {/* List */}
+          <div ref={listRef} className="max-h-[220px] overflow-y-auto p-1.5">
+            {filtered.length === 0 ? (
+              <div className="px-3 py-2 text-[12px] text-[#9ca3af]">No results</div>
+            ) : filtered.map(c => (
+              <button
+                key={c.key}
+                type="button"
+                onMouseDown={e => { e.preventDefault(); select(c.key); }}
+                className={[
+                  'relative flex w-full cursor-pointer items-center gap-2.5 rounded-md pl-2.5 pr-9 py-1.5 text-[13px] font-medium text-[#374151] transition-colors',
+                  'hover:bg-[#f9fafb] hover:text-[#111827]',
+                  c.key === value ? 'bg-[#e6f2ea] text-[#0d3b1a]' : '',
+                ].join(' ')}
+              >
+                {c.icon && <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-[#1a6b30]">{c.icon}</span>}
+                <span>{c.label}</span>
+                {c.key === value && (
+                  <span className="absolute right-3 flex h-4 w-4 items-center justify-center">
+                    <svg className="h-3.5 w-3.5 text-[#1a6b30]" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clipRule="evenodd"/></svg>
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
   const { commodities, add: addCommodity } = useCommodities();
   const canManageCommodities =
@@ -379,16 +495,12 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
                         </button>
                       )}
                     </div>
-                    <Select value={form.commodity} onValueChange={v => set('commodity', v)}>
-                      <SelectTrigger id="txn-commodity" className={triggerClass}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {commodities.map(c => (
-                          <SelectItem key={c.key} value={c.key} icon={c.icon}>{c.label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <CommodityCombobox
+                        id="txn-commodity"
+                        value={form.commodity}
+                        onValueChange={v => set('commodity', v)}
+                        commodities={commodities}
+                      />
                   </Field>
                   {(!isEdit || canEditDate) && (
                     <Field>
