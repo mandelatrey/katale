@@ -1,6 +1,7 @@
 // WhatsApp webhook entry point.
 
 import express from "express";
+import { waitUntil } from "@vercel/functions";
 import User from "../models/User.js";
 import { route } from "./router.js";
 import { getSessionStore } from "./sessions.js";
@@ -57,11 +58,19 @@ router.post("/webhook", async (req, res) => {
 
   if (!message) return sendEmptyTwiml(res);
 
-  // Acknowledge Twilio before database, AI, or outbound API work. Twilio
-  // treats a slow webhook as error 11200 and retries the message.
+  // Acknowledge the provider before database, AI, or outbound API work.
+  // Twilio treats a slow webhook as error 11200 and Meta retries slow
+  // deliveries, so the reply is produced after the response is sent.
   sendEmptyTwiml(res);
 
-  void processInboundMessage(provider, message);
+  // On Vercel the function can be frozen once the response ends, which
+  // would drop the reply mid-flight. waitUntil keeps it alive until the
+  // work settles; outside Vercel it is a no-op and the promise just runs.
+  waitUntil(
+    processInboundMessage(provider, message).catch((err) => {
+      console.error("[whatsapp] background processing failed:", err);
+    }),
+  );
 });
 
 async function processInboundMessage(provider, message) {
