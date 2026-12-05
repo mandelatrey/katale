@@ -6,7 +6,10 @@
 //
 // Env (all optional except the key):
 //   OPENROUTER_API_KEY          required
-//   OPENROUTER_MODEL            default "deepseek/deepseek-chat"
+//   OPENROUTER_MODEL            default "deepseek/deepseek-chat"; must support tool calling
+//   OPENROUTER_FALLBACK_MODELS  comma-separated models OpenRouter tries if the
+//                               main one errors or is unavailable, e.g.
+//                               "openai/gpt-4o-mini,google/gemini-2.0-flash-001"
 //   WHATSAPP_AI_MAX_ITERATIONS  model rounds per message, default 6
 //   WHATSAPP_AI_MAX_TOKENS      max tokens per model call, default 1024
 //   WHATSAPP_AI_HISTORY_TURNS   user/assistant turns kept, default 6
@@ -15,10 +18,12 @@
 
 import { executeTool, openaiToolDeclarations } from "./tools.js";
 import { buildSystemPrompt } from "./systemPrompt.js";
+import { presentToolResult } from "./present.js";
+import { toWhatsAppText } from "../whatsapp/textFormat.js";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const TOOL_RESULT_CHAR_CAP = 15000;
-const REPLY_CHAR_CAP = 1500;
+const DEFAULT_MODEL = "deepseek/deepseek-chat";
 
 function envInt(name, fallback) {
   const n = Number(process.env[name]);
@@ -28,7 +33,11 @@ function envInt(name, fallback) {
 // Read per call so a changed env (or a test stub) takes effect without a reload.
 function config() {
   return {
-    model: process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat",
+    model: process.env.OPENROUTER_MODEL || DEFAULT_MODEL,
+    fallbackModels: (process.env.OPENROUTER_FALLBACK_MODELS || "")
+      .split(",")
+      .map((m) => m.trim())
+      .filter(Boolean),
     maxIterations: envInt("WHATSAPP_AI_MAX_ITERATIONS", 6),
     maxTokens: envInt("WHATSAPP_AI_MAX_TOKENS", 1024),
     historyTurns: envInt("WHATSAPP_AI_HISTORY_TURNS", 6),
@@ -66,25 +75,39 @@ export async function runAgent(ctx) {
   if (process.env.OPENROUTER_SITE_URL) headers["HTTP-Referer"] = process.env.OPENROUTER_SITE_URL;
   if (process.env.OPENROUTER_SITE_NAME) headers["X-Title"] = process.env.OPENROUTER_SITE_NAME;
 
+  const requestBase = {
+    model: cfg.model,
+    temperature: 0.2,
+    max_tokens: cfg.maxTokens,
+    tools: openaiToolDeclarations,
+    tool_choice: "auto",
+    // Only route to providers that honour every parameter sent — above all
+    // `tools`. Without this OpenRouter may pick a provider that ignores the
+    // tools and the model answers without data.
+    provider: { require_parameters: true },
+  };
+  // OpenRouter tries these in order when the main model fails.
+  if (cfg.fallbackModels.length) requestBase.models = [cfg.model, ...cfg.fallbackModels];
+
+  const started = Date.now();
+  const toolsUsed = [];
   let finalText = "";
   let finished = false;
+  let servedBy = cfg.model;
 
   for (let i = 0; i < cfg.maxIterations; i++) {
     const data = await callWithBackoff(
-      () =>
-        postJson(headers, cfg.timeoutMs, {
-          model: cfg.model,
-          temperature: 0.2,
-          max_tokens: cfg.maxTokens,
-          messages,
-          tools: openaiToolDeclarations,
-          tool_choice: "auto",
-        }),
+      () => postJson(headers, cfg.timeoutMs, { ...requestBase, messages }),
       cfg.maxAttempts,
     );
+    if (data?.model) servedBy = data.model;
 
     const choice = data?.choices?.[0];
-    if (!choice) throw new Error("OpenRouter returned no choices");
+    if (!choice) {
+      // OpenRouter reports some upstream failures inside a 200 body.
+      const why = data?.error?.message ? `: ${data.error.message}` : "";
+      throw new Error(`OpenRouter returned no choices for ${cfg.model}${why}`);
+    }
     const msg = choice.message ?? {};
 
     if (choice.finish_reason === "content_filter") {
@@ -108,10 +131,12 @@ export async function runAgent(ctx) {
       try {
         const args = safeParseArgs(tc.function?.arguments);
         const raw = await executeTool(tc.function?.name, args, ctx);
-        content = serialiseToolResult(raw);
+        content = serialiseToolResult(presentToolResult(tc.function?.name, raw));
+        toolsUsed.push(tc.function?.name);
       } catch (err) {
         console.warn(`[whatsapp-ai/openrouter-agent] tool ${tc.function?.name} failed:`, err.message);
         content = JSON.stringify({ error: err.message || "Tool failed", code: err.code });
+        toolsUsed.push(`${tc.function?.name}!`);
       }
       messages.push({ role: "tool", tool_call_id: tc.id, content });
     }
@@ -122,7 +147,12 @@ export async function runAgent(ctx) {
       ? "Sorry, I couldn't put that together. Could you rephrase?"
       : "That request took too many steps. Could you break it into smaller questions?";
   }
-  if (finalText.length > REPLY_CHAR_CAP) finalText = `${finalText.slice(0, REPLY_CHAR_CAP)}…`;
+  finalText = toWhatsAppText(finalText) || "Sorry, I couldn't put that together. Could you rephrase?";
+
+  console.log(
+    `[whatsapp-ai/openrouter-agent] answered with ${servedBy} in ${Date.now() - started}ms` +
+      ` (tools: ${toolsUsed.length ? toolsUsed.join(", ") : "none"})`,
+  );
 
   const nextHistory = [
     ...history,
@@ -153,11 +183,27 @@ async function postJson(headers, timeoutMs, body) {
 
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
-    const err = new Error(`OpenRouter HTTP ${res.status}: ${errText.slice(0, 200)}`);
+    const err = new Error(`OpenRouter HTTP ${res.status} for ${body.model}: ${explainOpenRouterError(res.status, errText)}`);
     err.status = res.status;
     throw err;
   }
   return res.json();
+}
+
+// Turn the usual OpenRouter failures into a log line that says what to fix.
+function explainOpenRouterError(status, errText) {
+  let detail = errText.slice(0, 300);
+  try {
+    detail = JSON.parse(errText)?.error?.message ?? detail;
+  } catch {
+    // not JSON; keep the raw text
+  }
+  if (status === 401) return `${detail} — check OPENROUTER_API_KEY`;
+  if (status === 402) return `${detail} — the OpenRouter account is out of credits`;
+  if (status === 404 && /tool|parameter/i.test(detail)) {
+    return `${detail} — OPENROUTER_MODEL must be a model that supports tool calling`;
+  }
+  return detail;
 }
 
 async function callWithBackoff(fn, maxAttempts) {

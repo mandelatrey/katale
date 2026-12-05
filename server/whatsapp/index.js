@@ -27,17 +27,29 @@ function sendEmptyTwiml(res) {
   res.type("text/xml").status(200).send("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>");
 }
 
-function aiEnabled() {
-  return (
-    process.env.WHATSAPP_AI_MIDDLEWARE !== "0" &&
-    !!process.env.OPENROUTER_API_KEY
-  );
+/** Whether registered senders get the AI agent, and if not, why not. */
+export function aiStatus() {
+  if (process.env.WHATSAPP_AI_MIDDLEWARE === "0") {
+    return { enabled: false, reason: "WHATSAPP_AI_MIDDLEWARE=0 turns the AI off" };
+  }
+  if (!process.env.OPENROUTER_API_KEY) {
+    return { enabled: false, reason: "OPENROUTER_API_KEY is not set on this deployment" };
+  }
+  return {
+    enabled: true,
+    model: process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat",
+    fallbackModels: (process.env.OPENROUTER_FALLBACK_MODELS || "")
+      .split(",")
+      .map((m) => m.trim())
+      .filter(Boolean),
+  };
 }
 
 const router = express.Router();
 
 router.get("/health", (_req, res) => {
-  res.json({ status: "ok", webhook: "whatsapp", implemented: true });
+  // Configuration only — never key values.
+  res.json({ status: "ok", webhook: "whatsapp", implemented: true, ai: aiStatus() });
 });
 
 router.get("/webhook", (req, res) => {
@@ -150,20 +162,29 @@ async function processInboundMessage(provider, message) {
 async function buildReply(ctx) {
   const compliance = COMPLIANCE_COMMAND.test(ctx.message.text?.trim() ?? "");
   if (compliance) return routerReply({ ...ctx, session: null });
-  if (!aiEnabled()) return routerReply(ctx);
+
+  const ai = aiStatus();
+  if (!ai.enabled) {
+    console.log(`[whatsapp] AI off (${ai.reason}); answering with the keyword router`);
+    return routerReply(ctx);
+  }
 
   try {
     return await runAgent(ctx);
   } catch (err) {
-    console.error("[whatsapp] AI agent failed, falling back to keyword router:", err);
+    console.error(`[whatsapp] AI agent failed, falling back to keyword router: ${err.message}`);
     // The agent's session only holds chat history; start the router fresh.
-    return routerReply({ ...ctx, session: null });
+    return routerReply({ ...ctx, session: null }, { aiFailed: true });
   }
 }
 
-async function routerReply(ctx) {
+async function routerReply(ctx, { aiFailed = false } = {}) {
   const actionResult = await route(ctx);
-  return { reply: formatReply(actionResult), nextSession: actionResult.nextSession };
+  // The sender wrote a free-form question the AI should have answered;
+  // "didn't catch that" would blame them for our failure.
+  const result =
+    aiFailed && actionResult.kind === "unknown" ? { ...actionResult, kind: "ai_unavailable" } : actionResult;
+  return { reply: formatReply(result), nextSession: actionResult.nextSession };
 }
 
 router.post("/status", (req, res) => {

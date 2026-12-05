@@ -3,6 +3,7 @@
 // body the provider will send. Template wording lives in templates.js.
 
 import * as t from "./templates.js";
+import { fmtDate, fmtMoney, humanize } from "../ai/present.js";
 
 export function formatReply(result) {
   switch (result.kind) {
@@ -11,6 +12,9 @@ export function formatReply(result) {
 
     case "unknown":
       return "Sorry, I didn't catch that.\n\n" + t.keywordHelp();
+
+    case "ai_unavailable":
+      return "Sorry, I can't answer questions like that right now.\n\n" + t.keywordHelp();
 
     case "not_implemented":
       if (result.intent === "list_stock") {
@@ -108,7 +112,7 @@ function formatPrices({ commodity, market, marketNotFound, prices }) {
   const top = prices.slice(0, 5).map((p) => {
     const marketName = p.marketInfo?.name ?? "Unknown";
     const district = p.marketInfo?.district ? `, ${p.marketInfo.district}` : "";
-    return `• ${marketName}${district}: ${fmtMoney(p.price, p.currency)} / ${p.unit} (${p.priceType})`;
+    return `• ${marketName}${district}: ${fmtMoney(p.price, p.currency)}/${p.unit}${p.priceType ? ` (${p.priceType})` : ""}`;
   });
   const note = marketNotFound
     ? `I couldn't find a market called "${marketNotFound}", so here are prices across all markets.\n`
@@ -144,24 +148,27 @@ function formatNearbyMarkets(markets) {
 function formatPendingPayments(payments) {
   if (!payments?.length) return "You have no pending payments.";
   const lines = payments.map((p) => {
-    const txn = p.transaction?.transactionId ?? p.paymentId;
-    return `• ${txn}: ${fmtMoney(p.amount, p.currency)} via ${p.method}`;
+    const ref = p.transaction?.transactionId ?? p.paymentId;
+    const who = p.paidBy ?? p.paidByUser?.name;
+    const commodity = p.transaction?.commodity;
+    const date = fmtDate(p.date)?.replace(/ \d{4}$/, "");
+    const details = [
+      who ? `from ${who}` : null,
+      commodity ? `(${commodity})` : null,
+    ].filter(Boolean).join(" ");
+    const tail = [humanize(p.method), date].filter(Boolean).join(", ");
+    return `• ${ref} — ${fmtMoney(p.amount, p.currency)}${details ? ` ${details}` : ""}${tail ? `, ${tail}` : ""}`;
   });
-  return ["Pending payments:", ...lines].join("\n");
+  return [`*Pending payments* (${payments.length}):`, ...lines].join("\n");
 }
 
 function formatUserStatement(stmt) {
   if (!stmt) return "No statements available yet.";
   return [
-    `Statement ${stmt.statementId} — ${stmt.period}`,
+    `*Statement ${stmt.statementId}* — ${stmt.period}`,
     `Opening: ${fmtMoney(stmt.openingBalance, stmt.currency)}`,
     `Income: ${fmtMoney(stmt.totalIncome, stmt.currency)}`,
     `Expenses: ${fmtMoney(stmt.totalExpenses, stmt.currency)}`,
     `Closing: ${fmtMoney(stmt.closingBalance, stmt.currency)}`,
   ].join("\n");
-}
-
-function fmtMoney(amount, currency = "UGX") {
-  if (amount == null || Number.isNaN(Number(amount))) return `${currency} —`;
-  return `${currency} ${Math.round(Number(amount)).toLocaleString("en-US")}`;
 }
