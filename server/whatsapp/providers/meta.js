@@ -1,5 +1,6 @@
 // Meta Cloud API WhatsApp provider.
 import crypto from "node:crypto";
+import { maskPhone } from "../log.js";
 
 // Meta retires Graph API versions roughly two years after release; keep this current.
 const GRAPH_API_VERSION = process.env.META_GRAPH_VERSION || "v19.0";
@@ -18,11 +19,18 @@ export const metaProvider = {
     if (!signaturesRequired()) return true;
     const secret = process.env.META_APP_SECRET;
     const signature = req.get("x-hub-signature-256");
-    if (!secret || !signature?.startsWith("sha256=") || !req.rawBody) return false;
+    const reject = (reason) => {
+      console.warn(`[meta] signature check failed: ${reason}`);
+      return false;
+    };
+    if (!secret) return reject("META_APP_SECRET is not set on this deployment");
+    if (!signature?.startsWith("sha256=")) return reject("missing x-hub-signature-256 header");
+    if (!req.rawBody) return reject("raw request body was not captured");
     const expected = `sha256=${crypto.createHmac("sha256", secret).update(req.rawBody).digest("hex")}`;
     const actual = Buffer.from(signature);
     const expectedBuffer = Buffer.from(expected);
-    return actual.length === expectedBuffer.length && crypto.timingSafeEqual(actual, expectedBuffer);
+    const ok = actual.length === expectedBuffer.length && crypto.timingSafeEqual(actual, expectedBuffer);
+    return ok || reject("signature mismatch — META_APP_SECRET does not match this app's secret");
   },
 
   /**
@@ -35,7 +43,12 @@ export const metaProvider = {
     if (body?.object !== "whatsapp_business_account") return null;
 
     const value = body.entry?.[0]?.changes?.[0]?.value;
-    if (!value?.messages?.length) return null; // status update (sent/delivered/read)
+    if (!value?.messages?.length) {
+      // Status update (sent/delivered/read/failed). A reply Meta accepted
+      // but could not deliver only shows up here, so log failures loudly.
+      logStatuses(value?.statuses);
+      return null;
+    }
 
     const message = value.messages[0];
     const fromPhoneE164 = message.from.startsWith("+") ? message.from : `+${message.from}`;
@@ -137,4 +150,19 @@ async function fetchMediaUrl(mediaId) {
   if (!response.ok) return null;
   const data = await response.json();
   return data.url || null;
+}
+
+/** Log delivery statuses for outbound messages; failures include Meta's error. */
+function logStatuses(statuses) {
+  for (const s of statuses ?? []) {
+    const line = `[meta] status ${s.status} for ${s.id} to ${maskPhone(s.recipient_id)}`;
+    if (s.status === "failed") {
+      const errors = (s.errors ?? [])
+        .map((e) => `${e.code} ${e.title}${e.error_data?.details ? ` (${e.error_data.details})` : ""}`)
+        .join("; ");
+      console.error(`${line}: ${errors || "no error details"}`);
+    } else {
+      console.log(line);
+    }
+  }
 }

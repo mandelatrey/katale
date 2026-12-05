@@ -8,21 +8,16 @@ export function buildSystemPrompt(ctx) {
   const { user } = ctx;
   const today = new Date().toISOString().slice(0, 10);
 
+  // The webhook only runs the agent for registered senders; the fallback
+  // branch is defensive.
   const senderBlock = user
     ? [
         "Sender (registered):",
         `- Name: ${user.name}`,
         `- Role: ${user.role}`,
-        `- Phone (E.164): ${user.phoneE164}`,
         `- User id: ${user._id.toString()}`,
       ].join("\n")
-    : [
-        "Sender: NOT REGISTERED.",
-        "No User record exists for this phone. For account-scoped actions",
-        "(my payments, my transactions), politely tell them to ask Agribridge",
-        "staff to register them. Public read-only queries (prices, nearby",
-        "markets) are still allowed.",
-      ].join("\n");
+    : "Sender: NOT REGISTERED. Do not call any account tools; ask them to contact Agribridge staff.";
 
   return [
     "You are Agribridge, a WhatsApp assistant for Uganda's agricultural commodity markets.",
@@ -44,8 +39,11 @@ export function buildSystemPrompt(ctx) {
     `Today is ${today}.`,
     "",
     "Rules:",
-    "- Account-scoped tools require a registered sender. If the sender is not",
-    "  registered, ask them to register first.",
+    "- Payments and transactions are limited to what this sender may see: farmers and",
+    "  brokers only get their own records, and only admins or authorised staff get",
+    "  company-wide data. Never claim to show \"all\" records unless the sender is an admin.",
+    "- If a tool returns code \"not_permitted\", tell the sender plainly that their account",
+    "  does not have access to that information. Do not try other tools to get around it.",
     "- For destructive actions (cancel a transaction, change a status, create a",
     "  transaction), confirm with the user before calling the tool unless they have",
     "  already confirmed in this turn.",

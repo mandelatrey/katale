@@ -28,8 +28,83 @@ import {
   getStatements,
   getReports,
 } from "../mcp.js";
+import Payment from "../models/Payment.js";
+import Transaction from "../models/Transaction.js";
+import { parse } from "../lib/validate.js";
+import { listPaymentsSchema } from "../services/schemas/payments.js";
+import { listTransactionsSchema } from "../services/schemas/transactions.js";
+import {
+  accessLevel,
+  notPermitted,
+  ownPaymentFilter,
+  ownTransactionFilter,
+  ownsTransaction,
+} from "./access.js";
 
 const OBJECT_ID_PATTERN = "^[a-fA-F0-9]{24}$";
+
+// Same populate shape as services/transactions.js so scoped and unscoped
+// results look identical to the model.
+const TXN_POPULATE = [
+  { path: "fromMarket", select: "name district" },
+  { path: "toMarket", select: "name district" },
+  { path: "buyerUser", select: "name role location" },
+  { path: "sellerUser", select: "name role location" },
+  { path: "createdBy", select: "name role" },
+];
+
+export async function scopedPayments(input, ctx) {
+  const level = accessLevel(ctx.user, "payments");
+  if (level === "none") throw notPermitted("payments");
+  const params = { status: input.status, method: input.method, limit: input.limit ?? 10 };
+  if (level === "all") return getPayments(params, ctx.actor);
+
+  const { status, method, limit } = parse(listPaymentsSchema, params, "payment filter");
+  const filter = await ownPaymentFilter(ctx.user._id);
+  if (status) filter.status = status;
+  if (method) filter.method = method;
+  return Payment.find(filter)
+    .populate("transaction", "transactionId commodity quantity totalAmount")
+    .sort({ date: -1 })
+    .limit(limit);
+}
+
+async function scopedTransactions(input, ctx) {
+  const level = accessLevel(ctx.user, "transactions");
+  if (level === "none") throw notPermitted("transactions");
+  const params = {
+    commodity: input.commodity,
+    status: input.status,
+    type: input.type,
+    limit: input.limit ?? 10,
+  };
+  if (level === "all") return getTransactions(params, ctx.actor);
+
+  const { commodity, status, type, limit } = parse(
+    listTransactionsSchema,
+    params,
+    "transaction filter",
+  );
+  const filter = ownTransactionFilter(ctx.user._id);
+  if (commodity) filter.commodity = commodity;
+  if (status) filter.status = status;
+  if (type) filter.type = type;
+  return Transaction.find(filter).populate(TXN_POPULATE).sort({ date: -1 }).limit(limit);
+}
+
+/** Load a transaction and confirm the sender may see it. */
+export async function permittedTransaction(id, ctx) {
+  const level = accessLevel(ctx.user, "transactions");
+  if (level === "none") throw notPermitted("transactions");
+  const txn = await getTransactionById({ id }, ctx.actor);
+  if (level === "own" && !ownsTransaction(txn, ctx.user._id)) {
+    // Same answer as a missing id, so other users' ids can't be probed.
+    const err = new Error("Transaction not found");
+    err.code = "not_found";
+    throw err;
+  }
+  return txn;
+}
 
 function requireUser(ctx, action) {
   if (!ctx.user) {
@@ -224,7 +299,7 @@ const TOOLS = [
     definition: {
       name: "list_payments",
       description:
-        "List payment records, optionally filtered by status or method. Use for 'pending payments' or 'paid via mobile money'.",
+        "List payment records the sender is allowed to see (their own, unless they are admin/authorised staff), optionally filtered by status or method. Use for 'pending payments' or 'paid via mobile money'.",
       input_schema: {
         type: "object",
         properties: {
@@ -240,22 +315,14 @@ const TOOLS = [
         },
       },
     },
-    handler: (input, ctx) =>
-      getPayments(
-        {
-          status: input.status,
-          method: input.method,
-          limit: input.limit ?? 10,
-        },
-        ctx.actor,
-      ),
+    handler: (input, ctx) => scopedPayments(input, ctx),
   },
 
   {
     definition: {
       name: "list_transactions",
       description:
-        "List transactions (orders), optionally filtered by commodity, status, or buy/sell type.",
+        "List transactions (orders) the sender is allowed to see (their own, unless they are admin/authorised staff), optionally filtered by commodity, status, or buy/sell type.",
       input_schema: {
         type: "object",
         properties: {
@@ -275,16 +342,7 @@ const TOOLS = [
         },
       },
     },
-    handler: (input, ctx) =>
-      getTransactions(
-        {
-          commodity: input.commodity,
-          status: input.status,
-          type: input.type,
-          limit: input.limit ?? 10,
-        },
-        ctx.actor,
-      ),
+    handler: (input, ctx) => scopedTransactions(input, ctx),
   },
 
   {
@@ -300,8 +358,7 @@ const TOOLS = [
         required: ["transaction_id"],
       },
     },
-    handler: (input, ctx) =>
-      getTransactionById({ id: input.transaction_id }, ctx.actor),
+    handler: (input, ctx) => permittedTransaction(input.transaction_id, ctx),
   },
 
   {
@@ -331,6 +388,7 @@ const TOOLS = [
     handler: async (input, ctx) => {
       requireUser(ctx, "update_transaction");
       const { transaction_id, ...rest } = input;
+      await permittedTransaction(transaction_id, ctx);
       return updateTransaction({ id: transaction_id, ...rest }, ctx.actor);
     },
   },
@@ -394,8 +452,12 @@ const TOOLS = [
         },
       },
     },
-    handler: (input, ctx) =>
-      getStatements({ limit: input.limit ?? 5 }, ctx.actor),
+    handler: (input, ctx) => {
+      if (accessLevel(ctx.user, "statements") === "none") {
+        throw notPermitted("company statements");
+      }
+      return getStatements({ limit: input.limit ?? 5 }, ctx.actor);
+    },
   },
 
   {

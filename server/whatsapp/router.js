@@ -1,7 +1,8 @@
 import { parseIntentAsync } from "./intents/parse.js";
 import { listLatestPrices } from "../services/commodities.js";
 import { listMarkets, listNearbyMarkets } from "../services/markets.js";
-import { listPayments } from "../services/payments.js";
+import { permittedTransaction, scopedPayments } from "../ai/tools.js";
+import { accessLevel } from "../ai/access.js";
 import { listStatements } from "../services/statements.js";
 import { updateTransaction } from "../services/transactions.js";
 import User from "../models/User.js";
@@ -40,13 +41,13 @@ export async function route(ctx) {
         return await handleNearbyMarkets(intent.args ?? {}, actor);
 
       case "list_pending_payments":
-        return await handlePendingPayments(actor);
+        return await handlePendingPayments(user, actor);
 
       case "latest_statement":
-        return await handleLatestStatement(actor);
+        return await handleLatestStatement(user, actor);
 
       case "cancel_transaction":
-        return await handleCancelTransaction(intent.args ?? {}, actor);
+        return await handleCancelTransaction(intent.args ?? {}, user, actor);
 
       case "create_transaction":
         // Multi-step form not wired yet — tell the user and bail.
@@ -210,14 +211,25 @@ async function handleNearbyMarkets(args, actor) {
   return { kind: "nearby_markets", markets, nextSession: IDLE };
 }
 
-async function handlePendingPayments(actor) {
-  const payments = await listPayments({ status: "pending", limit: 5 }, actor);
+// Same access rules as the AI agent's tools (see ai/access.js).
+async function handlePendingPayments(user, actor) {
+  if (accessLevel(user, "payments") === "none") return notPermitted("payments");
+  const payments = await scopedPayments({ status: "pending", limit: 5 }, { user, actor });
   return { kind: "list_pending_payments", payments, nextSession: IDLE };
 }
 
-async function handleLatestStatement(actor) {
+async function handleLatestStatement(user, actor) {
+  if (accessLevel(user, "statements") === "none") return notPermitted("statements");
   const [statement] = await listStatements({ limit: 1 }, actor);
   return { kind: "latest_statement", statement: statement ?? null, nextSession: IDLE };
+}
+
+function notPermitted(what) {
+  return {
+    kind: "error",
+    message: `Your account doesn't have access to ${what}.`,
+    nextSession: IDLE,
+  };
 }
 
 async function handleOptOut(user, _actor) {
@@ -235,7 +247,7 @@ async function handleOptIn(user, _actor) {
   return { kind: "resumed", first_name, nextSession: IDLE };
 }
 
-async function handleCancelTransaction(args, actor) {
+async function handleCancelTransaction(args, user, actor) {
   const ref = args.ref;
   // updateTransaction expects a Mongo ObjectId. TXN-XXXXX codes would
   // need a service-layer lookup we haven't written yet, so accept the
@@ -248,6 +260,9 @@ async function handleCancelTransaction(args, actor) {
       nextSession: IDLE,
     };
   }
+  if (accessLevel(user, "transactions") === "none") return notPermitted("transactions");
+  // Throws "Transaction not found" for ids the sender isn't linked to.
+  await permittedTransaction(ref, { user, actor });
   const txn = await updateTransaction({ id: ref, status: "cancelled" }, actor);
   return { kind: "cancel_transaction", transaction: txn, nextSession: IDLE };
 }

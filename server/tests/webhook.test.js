@@ -1,10 +1,13 @@
-// Route-level test for POST /api/whatsapp/webhook. The webhook acks the
-// provider immediately and builds the reply afterwards; on Vercel that
-// background work only survives if it is handed to waitUntil, so this test
-// pins that contract.
+// Route-level tests for POST /api/whatsapp/webhook.
+//
+// The webhook acks the provider immediately and builds the reply after; on
+// Vercel that background work only survives if it goes through waitUntil.
+// Only phone numbers that belong to a User may use the bot; registered
+// senders are answered by the AI agent, with the keyword router as fallback.
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import express from "express";
 import request from "supertest";
+import User from "../models/User.js";
 import { hasMongo } from "./setup.js";
 
 const waitUntilMock = vi.fn();
@@ -20,7 +23,10 @@ vi.mock("../whatsapp/providers/index.js", () => ({
   }),
 }));
 
-const whatsappRoutes = (await import("../whatsapp/index.js")).default;
+const runAgentMock = vi.fn();
+vi.mock("../ai/index.js", () => ({ runAgent: runAgentMock }));
+
+const { default: whatsappRoutes, NOT_REGISTERED_REPLY } = await import("../whatsapp/index.js");
 
 function makeApp() {
   const app = express();
@@ -29,42 +35,79 @@ function makeApp() {
   return app;
 }
 
+let seq = 0;
+/** POST a message and wait for the background reply work to finish. */
+async function deliver(from, text) {
+  waitUntilMock.mockClear();
+  const res = await request(makeApp())
+    .post("/api/whatsapp/webhook")
+    .send({ message: { messageId: `wamid.test.${Date.now()}.${seq++}`, fromPhoneE164: from, text } });
+  expect(res.status).toBe(200);
+  expect(waitUntilMock).toHaveBeenCalledTimes(1);
+  await waitUntilMock.mock.calls[0][0];
+  return sendOutbound.mock.calls.at(-1)?.[0];
+}
+
 describe("POST /api/whatsapp/webhook", () => {
   beforeEach(() => {
-    waitUntilMock.mockClear();
     sendOutbound.mockClear();
-    process.env.WHATSAPP_AI_MIDDLEWARE = "0";
+    runAgentMock.mockReset();
+    process.env.OPENROUTER_API_KEY = "test-key";
+    delete process.env.WHATSAPP_AI_MIDDLEWARE;
   });
 
   it("acks first and hands the reply work to waitUntil", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
-
-    const res = await request(makeApp())
-      .post("/api/whatsapp/webhook")
-      .send({
-        message: {
-          messageId: `wamid.test.${Date.now()}`,
-          fromPhoneE164: "+256700000001",
-          text: "hi",
-        },
-      });
-
-    expect(res.status).toBe(200);
-    expect(waitUntilMock).toHaveBeenCalledTimes(1);
-
-    const pending = waitUntilMock.mock.calls[0][0];
-    expect(typeof pending?.then).toBe("function");
-
-    // The promise given to waitUntil is the one that sends the reply.
-    await pending;
+    const sent = await deliver("+256700000001", "hi");
     expect(sendOutbound).toHaveBeenCalledTimes(1);
-    expect(sendOutbound.mock.calls[0][0]).toMatchObject({ to: "+256700000001" });
+    expect(sent.to).toBe("+256700000001");
   });
 
   it("does not schedule work for payloads with no message", async () => {
+    waitUntilMock.mockClear();
     const res = await request(makeApp()).post("/api/whatsapp/webhook").send({});
-
     expect(res.status).toBe(200);
     expect(waitUntilMock).not.toHaveBeenCalled();
+  });
+
+  it("turns away numbers that are not app users, without calling the AI", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const sent = await deliver("+256700000099", "price of rice");
+    expect(sent.text).toBe(NOT_REGISTERED_REPLY);
+    expect(runAgentMock).not.toHaveBeenCalled();
+  });
+
+  it("answers registered users with the AI agent", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const farmer = await User.create({ name: "Amina Farmer", phoneE164: "+256700000010", role: "farmer" });
+    runAgentMock.mockResolvedValue({ reply: "Rice is UGX 4,500/kg.", nextSession: { state: "ai", data: {}, history: [] } });
+
+    const sent = await deliver("+256700000010", "price of rice");
+
+    expect(sent.text).toBe("Rice is UGX 4,500/kg.");
+    const agentCtx = runAgentMock.mock.calls[0][0];
+    expect(agentCtx.user._id.toString()).toBe(farmer._id.toString());
+    expect(agentCtx.actor).toMatchObject({ userId: farmer._id.toString(), role: "farmer" });
+  });
+
+  it("falls back to the keyword router if the agent fails", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    await User.create({ name: "Amina Farmer", phoneE164: "+256700000011", role: "farmer" });
+    runAgentMock.mockRejectedValue(new Error("OpenRouter HTTP 500"));
+
+    const sent = await deliver("+256700000011", "help");
+
+    expect(runAgentMock).toHaveBeenCalledTimes(1);
+    expect(sent.text).toMatch(/price/i); // the router's help text
+  });
+
+  it("handles STOP with the router, never the agent", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const user = await User.create({ name: "Amina Farmer", phoneE164: "+256700000012", role: "farmer" });
+
+    await deliver("+256700000012", "STOP");
+
+    expect(runAgentMock).not.toHaveBeenCalled();
+    expect((await User.findById(user._id)).active).toBe(false);
   });
 });
