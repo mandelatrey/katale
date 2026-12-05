@@ -134,8 +134,16 @@ describe("whatsapp router (no DB paths)", () => {
   });
 });
 
-describe.skipIf(!hasMongo())("whatsapp router (DB-backed)", () => {
-  beforeEach(async () => {
+// Plain user-shaped objects: the router and access rules only read
+// _id, role and permissions.
+const ADMIN = { _id: new mongoose.Types.ObjectId(), role: "admin", name: "Admin" };
+const FARMER = { _id: new mongoose.Types.ObjectId(), role: "farmer", name: "Farmer" };
+
+// Checked per test: describe.skipIf runs at import time, before the setup
+// file has started the in-memory Mongo, which silently skipped this block.
+describe("whatsapp router (DB-backed)", () => {
+  beforeEach(async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
     // seed a market + a price + a pending payment
     const market = await Market.create({
       name: "Nakasero",
@@ -195,16 +203,38 @@ describe.skipIf(!hasMongo())("whatsapp router (DB-backed)", () => {
     expect(result.markets[0].name).toBe("Nakasero");
   });
 
-  it("lists pending payments", async () => {
+  it("lists all pending payments for an admin", async () => {
     const result = await route({
       message: { fromPhoneE164: "+256700000001", text: "pending payments" },
-      user: null,
+      user: ADMIN,
       session: null,
-      actor: { userId: null, source: "whatsapp" },
+      actor: { userId: ADMIN._id.toString(), role: "admin", source: "whatsapp" },
     });
     expect(result.kind).toBe("list_pending_payments");
     expect(result.payments).toHaveLength(1);
     expect(formatReply(result)).toMatch(/TXN-00001/);
+  });
+
+  it("hides payments a farmer is not linked to", async () => {
+    const result = await route({
+      message: { fromPhoneE164: "+256700000002", text: "pending payments" },
+      user: FARMER,
+      session: null,
+      actor: { userId: FARMER._id.toString(), role: "farmer", source: "whatsapp" },
+    });
+    expect(result.kind).toBe("list_pending_payments");
+    expect(result.payments).toHaveLength(0);
+  });
+
+  it("refuses payments to a sender with no account", async () => {
+    const result = await route({
+      message: { fromPhoneE164: "+256700000003", text: "pending payments" },
+      user: null,
+      session: null,
+      actor: { userId: null, source: "whatsapp" },
+    });
+    expect(result.kind).toBe("error");
+    expect(formatReply(result)).toMatch(/doesn't have access/);
   });
 
   it("cancels a transaction by id", async () => {
@@ -214,12 +244,24 @@ describe.skipIf(!hasMongo())("whatsapp router (DB-backed)", () => {
         fromPhoneE164: "+256700000001",
         text: `cancel ${txn._id.toString()}`,
       },
-      user: null,
+      user: ADMIN,
       session: null,
-      actor: { userId: null, source: "whatsapp" },
+      actor: { userId: ADMIN._id.toString(), role: "admin", source: "whatsapp" },
     });
     expect(result.kind).toBe("cancel_transaction");
     expect(result.transaction.status).toBe("cancelled");
+  });
+
+  it("won't let a farmer cancel someone else's transaction", async () => {
+    const txn = await Transaction.findOne({ transactionId: "TXN-00001" });
+    const result = await route({
+      message: { fromPhoneE164: "+256700000002", text: `cancel ${txn._id.toString()}` },
+      user: FARMER,
+      session: null,
+      actor: { userId: FARMER._id.toString(), role: "farmer", source: "whatsapp" },
+    });
+    expect(result.kind).toBe("error");
+    expect((await Transaction.findById(txn._id)).status).not.toBe("cancelled");
   });
 });
 
