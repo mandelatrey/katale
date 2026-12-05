@@ -12,7 +12,11 @@ const RULES = {
     [/\bnearby\b|\bnear\s+me\b|\bmarkets?\s+near\b|\bnear(?:by)?\s+markets?\b/i, 0.93],
     [/\b(where|which market).*(buy|sell)\b/i, 0.72],
   ],
-  list_pending_payments: [[/\bpending\s+payments?\b|\bpayments?\s+pending\b/i, 0.95]],
+  list_pending_payments: [
+    [/\bpending\s+payments?\b|\bpayments?\s+pending\b/i, 0.95],
+    // Words in between, e.g. "what payments are pending?", "which payments are still unpaid".
+    [/\bpayments?\b.*\b(pending|unpaid|outstanding|due)\b|\b(pending|unpaid|outstanding)\b.*\bpayments?\b/i, 0.9],
+  ],
   latest_statement: [[/\b(latest\s+)?statements?\b|\bbalance\b/i, 0.82]],
   create_transaction: [[/\b(buy|sell|create\s+(a\s+)?transaction|new\s+transaction)\b/i, 0.85]],
   cancel_transaction: [[/\bcancel\s+(TXN-\d+|[0-9a-f]{24})\b/i, 0.99]],

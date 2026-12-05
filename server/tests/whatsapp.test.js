@@ -69,6 +69,19 @@ describe("whatsapp intent parser", () => {
     );
   });
 
+  it("maps pending-payment questions with words in between", () => {
+    for (const text of [
+      "What payments are pending?",
+      "which payments are still pending",
+      "any unpaid payments?",
+      "show outstanding payments",
+    ]) {
+      expect(parseIntent(text, null).kind, text).toBe("list_pending_payments");
+    }
+    // Price questions must not be pulled into the payments intent.
+    expect(parseIntent("price of rice in Nakasero", null).kind).toBe("price_check");
+  });
+
   it("uses session state to interpret a follow-up reply", () => {
     expect(
       parseIntent("beans", { state: "awaiting_price_commodity", data: {} }),
