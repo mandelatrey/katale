@@ -8,6 +8,7 @@ import { getSessionStore } from "./sessions.js";
 import { formatReply } from "./formatter.js";
 import { providerFromRequest } from "./providers/index.js";
 import { claimInboundMessage } from "./idempotency.js";
+import { describeWebhookBody, maskPhone } from "./log.js";
 import { formatReplyAI } from "../ai/index.js";
 import "../ai/systemPrompt.js";
 
@@ -37,9 +38,16 @@ router.get("/webhook", (req, res) => {
   const challenge = req.query["hub.challenge"];
 
   if (mode === "subscribe" && token === process.env.META_VERIFY_TOKEN) {
+    console.log("[whatsapp] webhook verification succeeded");
     return res.status(200).send(challenge);
   }
 
+  const why = !process.env.META_VERIFY_TOKEN
+    ? "META_VERIFY_TOKEN is not set on this deployment"
+    : mode !== "subscribe"
+      ? `unexpected hub.mode=${mode ?? "(none)"}`
+      : "verify token does not match META_VERIFY_TOKEN";
+  console.warn(`[whatsapp] webhook verification failed: ${why}`);
   res.status(403).json({ error: "Verification failed" });
 });
 
@@ -49,7 +57,11 @@ router.post("/webhook", async (req, res) => {
 
   try {
     provider = providerFromRequest(req);
-    if (!provider.verifyRequest(req)) return res.status(403).end();
+    console.log(`[whatsapp] webhook POST (${provider.name}): ${describeWebhookBody(req.body)}`);
+    if (!provider.verifyRequest(req)) {
+      console.warn(`[whatsapp] rejected ${provider.name} webhook with 403: signature check failed`);
+      return res.status(403).end();
+    }
     message = await provider.parseInbound(req);
   } catch (err) {
     console.error("[whatsapp] parseInbound failed:", err);
@@ -57,6 +69,11 @@ router.post("/webhook", async (req, res) => {
   }
 
   if (!message) return sendEmptyTwiml(res);
+
+  console.log(
+    `[whatsapp] inbound ${message.messageId} from ${maskPhone(message.fromPhoneE164)}` +
+      ` (${message.text?.length ?? 0} chars${message.location ? ", location" : ""})`,
+  );
 
   // Acknowledge the provider before database, AI, or outbound API work.
   // Twilio treats a slow webhook as error 11200 and Meta retries slow
@@ -76,6 +93,7 @@ router.post("/webhook", async (req, res) => {
 async function processInboundMessage(provider, message) {
   try {
     if (!(await claimInboundMessage(provider.name, message.messageId))) {
+      console.log(`[whatsapp] duplicate delivery of ${message.messageId}, skipping`);
       return;
     }
   } catch (err) {
@@ -123,6 +141,10 @@ async function processInboundMessage(provider, message) {
 
   try {
     await provider.sendOutbound({ to: message.fromPhoneE164, text: reply });
+    console.log(
+      `[whatsapp] replied to ${maskPhone(message.fromPhoneE164)} for ${message.messageId}` +
+        (reply === FALLBACK_REPLY ? " (fallback reply — see handler error above)" : ""),
+    );
   } catch (err) {
     console.error("[whatsapp] sendOutbound failed:", err);
   }
