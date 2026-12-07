@@ -33,6 +33,33 @@ const cropsSchema = z
     "each crop can only be listed once",
   );
 
+// Farmers in the network. Phone is optional but, when given, must be unique
+// within the network so the same farmer isn't added twice.
+export const MAX_MEMBERS = 2000;
+
+const memberSchema = z.object({
+  name: z.string().trim().min(1, "farmer name is required").max(120),
+  phoneE164: z.preprocess(
+    blankToUndefined,
+    z
+      .string()
+      .trim()
+      .regex(E164, "must be a valid E.164 number (e.g. +256700000000)")
+      .optional(),
+  ),
+  village: optionalText(120),
+});
+
+const uniquePhones = (members) => {
+  const phones = members.map((m) => m.phoneE164).filter(Boolean);
+  return new Set(phones).size === phones.length;
+};
+
+const membersSchema = z
+  .array(memberSchema)
+  .max(MAX_MEMBERS)
+  .refine(uniquePhones, "each phone number can only be listed once");
+
 // No defaults here: Zod 4 applies a default even when the field is wrapped in
 // .optional(), which would wipe stored values on a partial update.
 const networkFields = {
@@ -43,13 +70,17 @@ const networkFields = {
   contact: contactSchema,
 };
 
+// Members can be supplied when the network is created; afterwards they are
+// managed through the member endpoints only.
 export const createFarmerNetworkSchema = z.object({
   ...networkFields,
   crops: cropsSchema.default([]),
+  members: membersSchema.default([]),
 });
 
 // Updates replace whole fields (the edit form sends the full record), but any
-// field may be omitted.
+// field may be omitted. Members are deliberately not accepted here, so editing
+// a network's details can never drop its farmers.
 export const updateFarmerNetworkSchema = z
   .object({ id: objectId })
   .extend(
@@ -59,6 +90,20 @@ export const updateFarmerNetworkSchema = z
   );
 
 export const farmerNetworkIdSchema = z.object({ id: objectId });
+
+export const addMembersSchema = z.object({
+  id: objectId,
+  members: membersSchema.min(1, "add at least one farmer").max(500),
+});
+
+// Editing a member replaces its name, phone and village; an omitted phone or
+// village clears it.
+export const updateMemberSchema = memberSchema.extend({
+  id: objectId,
+  memberId: objectId,
+});
+
+export const memberIdSchema = z.object({ id: objectId, memberId: objectId });
 
 export const listFarmerNetworksSchema = paginationSchema.extend({
   q: z.preprocess(blankToUndefined, z.string().trim().max(100).optional()),

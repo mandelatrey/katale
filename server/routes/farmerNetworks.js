@@ -5,6 +5,9 @@ import {
   createFarmerNetwork,
   updateFarmerNetwork,
   deleteFarmerNetwork,
+  addFarmerNetworkMembers,
+  updateFarmerNetworkMember,
+  removeFarmerNetworkMember,
 } from "../services/farmerNetworks.js";
 import { handler, actorFromRequest } from "../lib/routeAdapter.js";
 import { requireAuth } from "../middleware/requireAuth.js";
@@ -47,6 +50,33 @@ router.put(
 router.delete(
   "/:id",
   handler((req) => deleteFarmerNetwork(req.params, actorFromRequest(req))),
+);
+
+// Farmers in a network. Each call returns the whole updated network.
+router.post(
+  "/:id/members",
+  handler(async (req, res) => {
+    const network = await addFarmerNetworkMembers(
+      { members: req.body.members, id: req.params.id },
+      actorFromRequest(req),
+    );
+    res.status(201).json(network);
+  }),
+);
+
+router.put(
+  "/:id/members/:memberId",
+  handler((req) =>
+    updateFarmerNetworkMember(
+      { ...req.body, id: req.params.id, memberId: req.params.memberId },
+      actorFromRequest(req),
+    ),
+  ),
+);
+
+router.delete(
+  "/:id/members/:memberId",
+  handler((req) => removeFarmerNetworkMember(req.params, actorFromRequest(req))),
 );
 
 export default router;
