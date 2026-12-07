@@ -149,7 +149,9 @@ describe("runAgent", () => {
     const toolMsgs = requests[2].messages.filter((m) => m.role === "tool");
     expect(toolMsgs.map((m) => m.tool_call_id)).toEqual(["c1", "c2"]);
     expect(toolMsgs[0].content).toContain("Nakasero");
-    expect(toolMsgs[1].content).toContain("4500");
+    // Results reach the model already readable, without Mongo internals.
+    expect(toolMsgs[1].content).toContain("UGX 4,500/kg");
+    expect(toolMsgs[1].content).not.toMatch(/__v|"_id"/);
     expect(result.nextSession.history.at(-1)).toEqual({ role: "assistant", text: "Rice at Nakasero: UGX 4,500/kg." });
   });
 
@@ -162,6 +164,34 @@ describe("runAgent", () => {
     expect(result.reply).toBe("Sorry, I couldn't find that.");
     const toolMsg = requests[1].messages.find((m) => m.role === "tool");
     expect(JSON.parse(toolMsg.content).code).toBe("unknown_tool");
+  });
+
+  it("turns Markdown in the model's reply into WhatsApp formatting", async () => {
+    scriptOpenRouter([
+      { content: "### Pending payments\n\n- **TXN-00029** — UGX 5,896,800\n- **TXN-00018** — UGX 184,000" },
+    ]);
+    const result = await runAgent({ message: { text: "pending?" }, session: null, ...ctxFor(user("admin")) });
+    expect(result.reply).toBe("*Pending payments*\n\n• *TXN-00029* — UGX 5,896,800\n• *TXN-00018* — UGX 184,000");
+  });
+
+  it("asks OpenRouter for tool-capable providers and the configured fallback models", async () => {
+    vi.stubEnv("OPENROUTER_MODEL", "main/model");
+    vi.stubEnv("OPENROUTER_FALLBACK_MODELS", "backup/one, backup/two");
+    scriptOpenRouter([{ content: "Hello." }]);
+    await runAgent({ message: { text: "hi" }, session: null, ...ctxFor(user("farmer")) });
+    expect(requests[0].provider).toEqual({ require_parameters: true });
+    expect(requests[0].models).toEqual(["main/model", "backup/one", "backup/two"]);
+  });
+
+  it("says what to fix when the model can't call tools", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: false,
+      status: 404,
+      text: async () => JSON.stringify({ error: { message: "No endpoints found that support tool use." } }),
+    })));
+    await expect(
+      runAgent({ message: { text: "hi" }, session: null, ...ctxFor(user("farmer")) }),
+    ).rejects.toThrow(/OPENROUTER_MODEL must be a model that supports tool calling/);
   });
 
   it("stops after the iteration limit with a helpful message", async () => {

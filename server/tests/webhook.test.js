@@ -101,6 +101,28 @@ describe("POST /api/whatsapp/webhook", () => {
     expect(sent.text).toMatch(/price/i); // the router's help text
   });
 
+  it("doesn't blame the sender when the agent fails on a free-form question", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    await User.create({ name: "Amina Farmer", phoneE164: "+256700000013", role: "farmer" });
+    runAgentMock.mockRejectedValue(new Error("OpenRouter HTTP 500"));
+
+    const sent = await deliver("+256700000013", "List the 4 most recent payments");
+
+    expect(sent.text).toMatch(/can't answer questions like that right now/);
+    expect(sent.text).not.toMatch(/didn't catch that/);
+  });
+
+  it("reports on /health why the AI is off, without secrets", async () => {
+    delete process.env.OPENROUTER_API_KEY;
+    const res = await request(makeApp()).get("/api/whatsapp/health");
+    expect(res.body.ai).toEqual({ enabled: false, reason: "OPENROUTER_API_KEY is not set on this deployment" });
+
+    process.env.OPENROUTER_API_KEY = "secret-value";
+    const on = await request(makeApp()).get("/api/whatsapp/health");
+    expect(on.body.ai.enabled).toBe(true);
+    expect(JSON.stringify(on.body)).not.toContain("secret-value");
+  });
+
   it("handles STOP with the router, never the agent", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
     const user = await User.create({ name: "Amina Farmer", phoneE164: "+256700000012", role: "farmer" });
