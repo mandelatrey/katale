@@ -9,6 +9,7 @@ import {
 } from "../services/transactions.js";
 import { handler, actorFromRequest } from "../lib/routeAdapter.js";
 import { requireAuth } from "../middleware/requireAuth.js";
+import { denyRole } from "../middleware/requireRole.js";
 
 const router = express.Router();
 
@@ -30,6 +31,7 @@ router.get(
 router.post(
   "/",
   requireAuth,
+  denyRole("coordinator"),
   handler(async (req, res) => {
     const txn = await createTransaction(req.body, actorFromRequest(req));
     res.status(201).json(txn);
@@ -39,6 +41,7 @@ router.post(
 router.put(
   "/:id",
   requireAuth,
+  denyRole("coordinator"),
   handler((req) =>
     updateTransaction(
       { id: req.params.id, ...req.body },
@@ -50,6 +53,7 @@ router.put(
 router.delete(
   "/:id",
   requireAuth,
+  denyRole("coordinator"),
   handler((req) => deleteTransaction({ id: req.params.id }, actorFromRequest(req))),
 );
 

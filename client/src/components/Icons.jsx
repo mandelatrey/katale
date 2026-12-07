@@ -54,4 +54,5 @@ export const Pencil = (p) => <IonIcon name="pencil-outline" {...p} />;
 export const Trash2 = (p) => <IonIcon name="trash-outline" {...p} />;
 export const Network = (p) => <IonIcon name="git-network-outline" {...p} />;
 export const Calendar = (p) => <IonIcon name="calendar-outline" {...p} />;
+export const Link = (p) => <IonIcon name="link-outline" {...p} />;
 

@@ -21,7 +21,10 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ["farmer", "broker", "staff", "admin"],
+      // coordinator = Farmer Coordinator: runs one or more farmer networks and
+      // signs in with a WhatsApp code. Sees only the networks they are linked
+      // to by phone (see services/farmerNetworks.js).
+      enum: ["farmer", "broker", "staff", "admin", "coordinator"],
       default: "farmer",
     },
     // Hashed password — required for admin/staff/broker (they log in on the

@@ -7,6 +7,7 @@ import {
 } from "../services/payments.js";
 import { handler, actorFromRequest } from "../lib/routeAdapter.js";
 import { requireAuth } from "../middleware/requireAuth.js";
+import { denyRole } from "../middleware/requireRole.js";
 
 const router = express.Router();
 
@@ -28,6 +29,7 @@ router.get(
 router.put(
   "/:id",
   requireAuth,
+  denyRole("coordinator"),
   handler((req) =>
     updatePaymentStatus(
       { id: req.params.id, status: req.body.status },

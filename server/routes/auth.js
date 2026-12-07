@@ -16,7 +16,7 @@ const PHONE_RE = /^\+[1-9]\d{7,14}$/;
 // Roles that log in via OTP only (no password). On successful verify these
 // receive a JWT so the OTP flow doubles as login for them. Brokers were
 // moved to password auth alongside admin/staff — see /login role filter.
-const OTP_ONLY_ROLES = new Set(["farmer"]);
+const OTP_ONLY_ROLES = new Set(["farmer", "coordinator"]);
 // Roles that log in with a password on the web dashboard.
 const PASSWORD_ROLES = ["admin", "staff", "broker"];
 

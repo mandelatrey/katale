@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Plus, X, Pencil, Trash2, Phone, MapPin, Users, Check } from './Icons';
+import { Plus, X, Pencil, Trash2, Phone, MapPin, Users, Check, Link } from './Icons';
 import PhoneInput from './PhoneInput.jsx';
 import * as networksApi from '../api/farmerNetworks.js';
 import { useIsMobile } from '../hooks/use-mobile';
@@ -35,6 +35,24 @@ const dashedButton = {
   background: '#fff', color: '#1f8a3e', fontSize: 11, fontWeight: 600,
   cursor: 'pointer', fontFamily: 'inherit',
 };
+
+// Shown next to a person whose phone number belongs to a Farmer Coordinator
+// account, meaning they can sign in and manage this network.
+export function LinkedBadge({ style }) {
+  return (
+    <span
+      title="Farmer Coordinator: has an Agribridge account linked by phone number"
+      style={{
+        display: 'inline-flex', alignItems: 'center', gap: 3, verticalAlign: 'middle',
+        fontSize: 9, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase',
+        color: '#0f766e', background: '#ccfbf1', padding: '1px 6px', borderRadius: 4,
+        ...style,
+      }}
+    >
+      <Link size={10} /> Linked
+    </span>
+  );
+}
 
 export const emptyMemberRow = () => ({ name: '', phoneE164: '', village: '' });
 
@@ -130,7 +148,10 @@ export function MemberRowsEditor({ rows, onChange, idPrefix = 'member' }) {
   );
 }
 
-function MemberItem({ member, networkId, onChanged }) {
+// `isSelf` is set when a coordinator is looking at their own entry: they can
+// fix their name or village but not remove themselves or change their phone,
+// which would cut their own access (the server enforces this too).
+function MemberItem({ member, networkId, onChanged, isSelf = false }) {
   const [mode, setMode] = useState('view'); // view | edit | confirm-remove
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -181,7 +202,7 @@ function MemberItem({ member, networkId, onChanged }) {
             style={inputStyle} maxLength={120} autoFocus aria-label="Farmer name"
             value={draft.name} onChange={e => setDraft(d => ({ ...d, name: e.target.value }))}
           />
-          <PhoneInput size="sm" placeholder="Phone (optional)" autoComplete="off" value={draft.phoneE164} onChange={v => setDraft(d => ({ ...d, phoneE164: v }))} />
+          <PhoneInput size="sm" placeholder="Phone (optional)" autoComplete="off" disabled={isSelf} value={draft.phoneE164} onChange={v => setDraft(d => ({ ...d, phoneE164: v }))} />
           <input
             style={inputStyle} maxLength={120} placeholder="Village (optional)" aria-label="Farmer village"
             value={draft.village} onChange={e => setDraft(d => ({ ...d, village: e.target.value }))}
@@ -200,7 +221,11 @@ function MemberItem({ member, networkId, onChanged }) {
     <div style={{ padding: '10px 20px', borderBottom: '1px solid #f3f4f6' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: '#111827' }}>{member.name}</div>
+          <div style={{ fontSize: 12, fontWeight: 600, color: '#111827' }}>
+            {member.name}
+            {isSelf && <span style={{ fontWeight: 400, color: '#6b7280' }}> (you)</span>}
+            {member.linkedUser && <LinkedBadge style={{ marginLeft: 6 }} />}
+          </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 12px', marginTop: 2, fontSize: 11, color: '#6b7280' }}>
             {member.phoneE164 ? (
               <a href={`tel:${member.phoneE164}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#374151', fontFamily: 'var(--font-mono)', textDecoration: 'none' }}>
@@ -229,9 +254,11 @@ function MemberItem({ member, networkId, onChanged }) {
             <button type="button" onClick={startEdit} title="Edit farmer" aria-label={`Edit ${member.name}`} style={iconButtonStyle}>
               <Pencil className="h-3 w-3" />
             </button>
-            <button type="button" onClick={() => { setError(''); setMode('confirm-remove'); }} title="Remove farmer" aria-label={`Remove ${member.name}`} style={iconButtonStyle}>
-              <Trash2 className="h-3 w-3" />
-            </button>
+            {!isSelf && (
+              <button type="button" onClick={() => { setError(''); setMode('confirm-remove'); }} title="Remove farmer" aria-label={`Remove ${member.name}`} style={iconButtonStyle}>
+                <Trash2 className="h-3 w-3" />
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -240,7 +267,8 @@ function MemberItem({ member, networkId, onChanged }) {
   );
 }
 
-export function MembersModal({ network, onClose, onChanged }) {
+export function MembersModal({ network, currentUser = null, onClose, onChanged }) {
+  const selfPhone = currentUser?.role === 'coordinator' ? currentUser.phoneE164 : null;
   const members = network.members || [];
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(members.length === 0);
@@ -362,7 +390,13 @@ export function MembersModal({ network, onClose, onChanged }) {
             <div style={{ padding: 28, textAlign: 'center', fontSize: 12, color: '#9ca3af' }}>No farmers match “{search}”</div>
           ) : (
             filtered.map(m => (
-              <MemberItem key={m._id} member={m} networkId={network._id} onChanged={onChanged} />
+              <MemberItem
+                key={m._id}
+                member={m}
+                networkId={network._id}
+                onChanged={onChanged}
+                isSelf={!!selfPhone && m.phoneE164 === selfPhone}
+              />
             ))
           )}
         </div>

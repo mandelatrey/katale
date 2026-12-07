@@ -16,8 +16,10 @@ import { requireRole } from "../middleware/requireRole.js";
 const router = express.Router();
 
 // Farmer networks hold contact details for group representatives, so the
-// whole resource is limited to the team (admins and staff).
-router.use(requireAuth, requireRole("admin", "staff"));
+// resource is limited to the team (admins and staff) and to farmer
+// coordinators, who the service scopes to their own networks.
+router.use(requireAuth, requireRole("admin", "staff", "coordinator"));
+const teamOnly = requireRole("admin", "staff");
 
 router.get(
   "/",
@@ -31,6 +33,7 @@ router.get(
 
 router.post(
   "/",
+  teamOnly,
   handler(async (req, res) => {
     const network = await createFarmerNetwork(req.body, actorFromRequest(req));
     res.status(201).json(network);
@@ -49,6 +52,7 @@ router.put(
 
 router.delete(
   "/:id",
+  teamOnly,
   handler((req) => deleteFarmerNetwork(req.params, actorFromRequest(req))),
 );
 

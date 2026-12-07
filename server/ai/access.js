@@ -6,8 +6,8 @@
 //   admin           — everything
 //   staff           — payments / transactions / statements only when the
 //                     matching permission flag is on (User.permissions)
-//   broker, farmer  — only payments and transactions they are linked to;
-//                     no company-wide statements
+//   broker, farmer, — only payments and transactions they are linked to;
+//   coordinator       no company-wide statements
 //
 // Market data (prices, markets, reports, insights) is open to every
 // registered sender.
@@ -32,7 +32,7 @@ export function accessLevel(user, resource) {
   if (user.role === "staff") {
     return user.permissions?.[STAFF_PERMISSION[resource]] ? "all" : "none";
   }
-  // Farmers and brokers: their own records only. Statements are
+  // Farmers, brokers and coordinators: their own records only. Statements are
   // company-wide, so there is no "own" slice of them.
   return resource === "statements" ? "none" : "own";
 }
