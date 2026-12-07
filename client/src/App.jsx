@@ -26,6 +26,7 @@ import ReportsView from './components/ReportsView';
 import StatementsView from './components/StatementsView';
 import UsersView from './components/UsersView';
 import FarmerNetworksView from './components/FarmerNetworksView';
+import CoordinatorPortal from './components/CoordinatorPortal';
 import AccountModal from './components/AccountModal';
 import AddCommodityModal from './components/AddCommodityModal';
 import ArchitectureView from './components/ArchitectureView';
@@ -439,6 +440,7 @@ function App() {
   );
 
   if (user.role === 'farmer') return <FarmerPortal user={user} onLogout={logout} />;
+  if (user.role === 'coordinator') return <CoordinatorPortal user={user} onLogout={logout} />;
 
   return (
     <TooltipProvider>
@@ -470,7 +472,7 @@ function App() {
             <Route path={ROUTES.STATEMENTS} element={<StatementsView currency={currency} />} />
             <Route
               path={ROUTES.NETWORKS}
-              element={isTeam ? <FarmerNetworksView /> : <Navigate to={ROUTES.TRANSACTIONS} replace />}
+              element={isTeam ? <FarmerNetworksView currentUser={user} /> : <Navigate to={ROUTES.TRANSACTIONS} replace />}
             />
             <Route path={ROUTES.USERS} element={<UsersView currentUser={user} />} />
             <Route path={ROUTES.ARCHITECTURE} element={<ArchitectureView />} />
@@ -696,7 +698,7 @@ function App() {
             )}
             {activeTab === 'networks' && isTeam && (
               <div className="mobile-view-panel" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 60px)' }}>
-                <FarmerNetworksView isMobile={true} />
+                <FarmerNetworksView isMobile={true} currentUser={user} />
               </div>
             )}
             {activeTab === 'users' && (

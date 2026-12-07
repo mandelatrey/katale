@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Network, Plus, Trash2, Pencil, X, Phone, MapPin, MessageCircle, Calendar, ChevronDown, ChevronRight } from './Icons';
+import { Network, Plus, Trash2, Pencil, X, Phone, MapPin, MessageCircle, Calendar, ChevronDown, ChevronRight, Users } from './Icons';
 import * as networksApi from '../api/farmerNetworks.js';
 import { useCommodities } from '../hooks/useCommodities';
 import PhoneInput from './PhoneInput.jsx';
+import { MemberRowsEditor, MembersModal, LinkedBadge, cleanMemberRows, apiErrorMessage, emptyMemberRow } from './FarmerNetworkMembers.jsx';
 
 // Team-only page for recording farmer group networks: what each group grows,
 // when each crop should be ready, and who on the ground the team can call.
@@ -109,10 +110,11 @@ function CropChip({ crop }) {
   );
 }
 
-function NetworkRow({ network, isMobile, onEdit, onDelete }) {
+function NetworkRow({ network, isMobile, canManageNetworks, onEdit, onDelete, onManageMembers }) {
   const [expanded, setExpanded] = useState(false);
   const next = nextHarvest(network);
   const { contact = {} } = network;
+  const memberCount = network.members?.length || 0;
 
   return (
     <div style={{ borderBottom: '1px solid #f3f4f6' }}>
@@ -142,9 +144,34 @@ function NetworkRow({ network, isMobile, onEdit, onDelete }) {
               </span>
             )}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 3, marginLeft: 20 }}>
-            <MapPin className="h-3 w-3" style={{ color: '#9ca3af' }} />
-            <span style={{ fontSize: 11, color: '#6b7280' }}>{network.location}</span>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 14px', marginTop: 3, marginLeft: 20 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <MapPin className="h-3 w-3" style={{ color: '#9ca3af' }} />
+              <span style={{ fontSize: 11, color: '#6b7280' }}>{network.location}</span>
+            </span>
+            <button
+              onClick={() => onManageMembers(network)}
+              title="View and manage the farmers in this network"
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 4,
+                padding: '1px 8px', borderRadius: 5, cursor: 'pointer', fontFamily: 'inherit',
+                border: `1px solid ${memberCount ? '#c6e3cf' : '#e5e7eb'}`,
+                background: memberCount ? '#f3faf5' : '#fff',
+                color: memberCount ? '#1f8a3e' : '#6b7280',
+                fontSize: 11, fontWeight: 600,
+              }}
+            >
+              <Users className="h-3 w-3" />
+              {memberCount ? `${memberCount} ${memberCount === 1 ? 'farmer' : 'farmers'}` : 'Add farmers'}
+            </button>
+            {canManageNetworks && network.coordinators?.length > 0 && (
+              <span
+                title="Farmer coordinator accounts linked to this network by phone number"
+                style={{ fontSize: 11, color: '#0f766e' }}
+              >
+                Coordinator: {network.coordinators.map(c => c.name).join(', ')}
+              </span>
+            )}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8, marginLeft: 20 }}>
             {network.crops?.length
@@ -164,6 +191,7 @@ function NetworkRow({ network, isMobile, onEdit, onDelete }) {
           <div style={{ fontSize: 12, fontWeight: 600, color: '#111827' }}>
             {contact.name}
             {contact.role && <span style={{ fontWeight: 400, color: '#6b7280' }}> · {contact.role}</span>}
+            {contact.linkedUser && <LinkedBadge style={{ marginLeft: 6 }} />}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4 }}>
             <a
@@ -197,15 +225,17 @@ function NetworkRow({ network, isMobile, onEdit, onDelete }) {
           >
             <Pencil className="h-3 w-3" />
           </button>
-          <button
-            onClick={() => onDelete(network)}
-            title="Remove network"
-            style={iconButtonStyle}
-            onMouseEnter={e => { e.currentTarget.style.borderColor = '#dc2626'; e.currentTarget.style.color = '#dc2626'; }}
-            onMouseLeave={e => { e.currentTarget.style.borderColor = '#e5e7eb'; e.currentTarget.style.color = '#6b7280'; }}
-          >
-            <Trash2 className="h-3 w-3" />
-          </button>
+          {canManageNetworks && (
+            <button
+              onClick={() => onDelete(network)}
+              title="Remove network"
+              style={iconButtonStyle}
+              onMouseEnter={e => { e.currentTarget.style.borderColor = '#dc2626'; e.currentTarget.style.color = '#dc2626'; }}
+              onMouseLeave={e => { e.currentTarget.style.borderColor = '#e5e7eb'; e.currentTarget.style.color = '#6b7280'; }}
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -249,6 +279,7 @@ function NetworkRow({ network, isMobile, onEdit, onDelete }) {
 function emptyForm() {
   return {
     name: '', location: '', notes: '',
+    members: [emptyMemberRow()],
     crops: [{ crop: '', readyDate: '' }],
     contact: { name: '', role: '', phoneE164: '' },
   };
@@ -270,10 +301,14 @@ function formFromNetwork(n) {
   };
 }
 
-function NetworkFormModal({ network, onClose, onSave }) {
+// `restricted` is the farmer coordinator's view: they can change crops,
+// harvest dates and notes, but the name, location and contact person are
+// read-only (the server enforces the same rule).
+function NetworkFormModal({ network, restricted = false, onClose, onSave }) {
   const isEdit = !!network;
   const { commodities } = useCommodities();
   const [form, setForm] = useState(() => (isEdit ? formFromNetwork(network) : emptyForm()));
+  const fieldStyle = restricted ? { ...inputStyle, background: '#f3f4f6', color: '#6b7280' } : inputStyle;
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -306,9 +341,22 @@ function NetworkFormModal({ network, onClose, onSave }) {
     if (!form.contact.phoneE164) {
       return setError('Enter a phone number for the contact person.');
     }
+    // Farmers are only sent when creating; after that they are managed from
+    // the network's Farmers panel.
+    let members;
+    if (!isEdit) {
+      const cleaned = cleanMemberRows(form.members);
+      if (cleaned.error) return setError(cleaned.error);
+      members = cleaned.members;
+    }
 
     setSaving(true);
     try {
+      if (restricted) {
+        await onSave({ crops, notes: form.notes.trim() });
+        onClose();
+        return;
+      }
       await onSave({
         name: form.name.trim(),
         location: form.location.trim(),
@@ -319,11 +367,11 @@ function NetworkFormModal({ network, onClose, onSave }) {
           role: form.contact.role.trim(),
           phoneE164: form.contact.phoneE164,
         },
+        ...(members ? { members } : {}),
       });
       onClose();
     } catch (err) {
-      const detail = err.details?.[0];
-      setError(detail ? `${detail.path || 'Input'}: ${detail.message}` : (err.message || 'Failed to save network'));
+      setError(apiErrorMessage(err, 'Failed to save network'));
     } finally {
       setSaving(false);
     }
@@ -339,7 +387,7 @@ function NetworkFormModal({ network, onClose, onSave }) {
       onClick={e => e.target === e.currentTarget && onClose()}
     >
       <div style={{
-        background: '#fff', borderRadius: 12, width: '100%', maxWidth: 540,
+        background: '#fff', borderRadius: 12, width: '100%', maxWidth: 640,
         boxShadow: '0 20px 60px rgba(0,0,0,0.2)',
         display: 'flex', flexDirection: 'column', maxHeight: '90vh', overflow: 'hidden',
       }}>
@@ -347,7 +395,9 @@ function NetworkFormModal({ network, onClose, onSave }) {
           <div>
             <div style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>{isEdit ? 'Edit Farmer Network' : 'Add Farmer Network'}</div>
             <div style={{ fontSize: 11, color: '#6b7280', marginTop: 1 }}>
-              {isEdit ? 'Update this group’s crops, harvest dates and contact' : 'Record a farmer group, what it grows and who to contact'}
+              {restricted
+                ? 'Update this group’s crops, harvest dates and notes'
+                : isEdit ? 'Update this group’s crops, harvest dates and contact' : 'Record a farmer group, what it grows and who to contact'}
             </div>
           </div>
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af', display: 'flex' }}>
@@ -361,7 +411,7 @@ function NetworkFormModal({ network, onClose, onSave }) {
             <div>
               <label style={labelStyle} htmlFor="network-name">Network name<Required /></label>
               <input
-                id="network-name" style={inputStyle} required maxLength={160}
+                id="network-name" style={fieldStyle} disabled={restricted} required maxLength={160}
                 placeholder="e.g. Bukomansimbi Maize Growers"
                 value={form.name}
                 onChange={e => setField('name', e.target.value)}
@@ -370,7 +420,7 @@ function NetworkFormModal({ network, onClose, onSave }) {
             <div>
               <label style={labelStyle} htmlFor="network-location">Location<Required /></label>
               <input
-                id="network-location" style={inputStyle} required maxLength={200}
+                id="network-location" style={fieldStyle} disabled={restricted} required maxLength={200}
                 placeholder="e.g. Kibinge sub-county, Bukomansimbi"
                 value={form.location}
                 onChange={e => setField('location', e.target.value)}
@@ -439,7 +489,7 @@ function NetworkFormModal({ network, onClose, onSave }) {
               <div>
                 <label style={labelStyle} htmlFor="contact-name">Name<Required /></label>
                 <input
-                  id="contact-name" style={inputStyle} required maxLength={120}
+                  id="contact-name" style={fieldStyle} disabled={restricted} required maxLength={120}
                   placeholder="e.g. Sarah Nakato"
                   value={form.contact.name}
                   onChange={e => setContact('name', e.target.value)}
@@ -448,7 +498,7 @@ function NetworkFormModal({ network, onClose, onSave }) {
               <div>
                 <label style={labelStyle} htmlFor="contact-role">Role in group</label>
                 <input
-                  id="contact-role" style={inputStyle} maxLength={80}
+                  id="contact-role" style={fieldStyle} disabled={restricted} maxLength={80}
                   placeholder="e.g. Chairperson"
                   value={form.contact.role}
                   onChange={e => setContact('role', e.target.value)}
@@ -458,12 +508,35 @@ function NetworkFormModal({ network, onClose, onSave }) {
                 <label style={labelStyle}>Phone<Required /></label>
                 <PhoneInput
                   size="sm"
+                  disabled={restricted}
                   value={form.contact.phoneE164}
                   onChange={(v) => setContact('phoneE164', v)}
                 />
               </div>
             </div>
+            {restricted && (
+              <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 6 }}>
+                Only the Agribridge team can change the network name, location or contact person.
+              </div>
+            )}
           </div>
+
+          {/* Farmers in the network */}
+          {isEdit ? (
+            <div style={{ fontSize: 11, color: '#6b7280', padding: '8px 10px', background: '#f9fafb', borderRadius: 6, border: '1px solid #f0f0f0' }}>
+              This network has {network.members?.length || 0} {network.members?.length === 1 ? 'farmer' : 'farmers'}. Add, edit or remove farmers with the <strong>Farmers</strong> button on the network.
+            </div>
+          ) : (
+            <div>
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#374151' }}>Farmers in this network</span>
+                <span style={{ fontSize: 10, color: '#9ca3af' }}>Optional. You can also add farmers later.</span>
+              </div>
+              <div style={{ padding: '10px 12px', background: '#f9fafb', borderRadius: 8, border: '1px solid #f0f0f0' }}>
+                <MemberRowsEditor rows={form.members} onChange={rows => setField('members', rows)} idPrefix="new-member" />
+              </div>
+            </div>
+          )}
 
           {/* Notes */}
           <div>
@@ -538,7 +611,11 @@ function ConfirmDeleteModal({ network, onClose, onConfirm }) {
   );
 }
 
-export default function FarmerNetworksView({ isMobile = false }) {
+export default function FarmerNetworksView({ isMobile = false, currentUser = null }) {
+  // Farmer coordinators see only their own networks (the server scopes the
+  // list) and can't add, delete or rename networks.
+  const isCoordinatorView = currentUser?.role === 'coordinator';
+  const canManageNetworks = !isCoordinatorView;
   const [networks, setNetworks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -547,6 +624,8 @@ export default function FarmerNetworksView({ isMobile = false }) {
   const [search, setSearch] = useState('');
   const [formNetwork, setFormNetwork] = useState(null); // null = closed, {} = add, network = edit
   const [deleteNetwork, setDeleteNetwork] = useState(null);
+  const [membersNetworkId, setMembersNetworkId] = useState(null);
+  const membersNetwork = networks.find(n => n._id === membersNetworkId) || null;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -567,6 +646,11 @@ export default function FarmerNetworksView({ isMobile = false }) {
     if (formNetwork?._id) await networksApi.updateNetwork(formNetwork._id, body);
     else await networksApi.createNetwork(body);
     await load();
+  };
+
+  // Member endpoints return the whole updated network; swap it into the list.
+  const handleNetworkChanged = (updated) => {
+    setNetworks(prev => prev.map(n => (n._id === updated._id ? updated : n)));
   };
 
   const handleDelete = async (id) => {
@@ -604,6 +688,10 @@ export default function FarmerNetworksView({ isMobile = false }) {
         || n.location.toLowerCase().includes(q)
         || n.contact?.name?.toLowerCase().includes(q)
         || n.contact?.phoneE164?.includes(q)
+        || (n.members || []).some(m =>
+          m.name.toLowerCase().includes(q)
+          || m.phoneE164?.includes(q)
+          || m.village?.toLowerCase().includes(q))
         || (n.crops || []).some(c => c.crop.toLowerCase().includes(q)))
       .sort((a, b) => {
         // Soonest upcoming harvest first; networks with nothing upcoming last.
@@ -626,24 +714,30 @@ export default function FarmerNetworksView({ isMobile = false }) {
       <div style={{ padding: isMobile ? '16px 16px 12px' : '20px 24px 16px', borderBottom: '1px solid #f3f4f6', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
           <div>
-            <h1 style={{ fontSize: 16, fontWeight: 700, color: '#111827', margin: 0 }}>Farmer Networks</h1>
+            <h1 style={{ fontSize: 16, fontWeight: 700, color: '#111827', margin: 0 }}>
+              {isCoordinatorView ? 'Your Farmer Networks' : 'Farmer Networks'}
+            </h1>
             <p style={{ fontSize: 11, color: '#6b7280', margin: '3px 0 0', maxWidth: 340 }}>
-              Farmer groups, the crops they grow, when harvests will be ready, and who to contact
+              {isCoordinatorView
+                ? 'Keep your groups’ farmers, crops and harvest dates up to date'
+                : 'Farmer groups, their farmers, the crops they grow, when harvests will be ready, and who to contact'}
             </p>
           </div>
-          <button
-            onClick={() => setFormNetwork({})}
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6,
-              padding: '8px 14px', borderRadius: 8, border: 'none',
-              background: '#1f8a3e', color: '#fff',
-              fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
-              whiteSpace: 'nowrap', flexShrink: 0,
-            }}
-          >
-            <Plus className="h-3 w-3" />
-            Add Network
-          </button>
+          {canManageNetworks && (
+            <button
+              onClick={() => setFormNetwork({})}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 6,
+                padding: '8px 14px', borderRadius: 8, border: 'none',
+                background: '#1f8a3e', color: '#fff',
+                fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                whiteSpace: 'nowrap', flexShrink: 0,
+              }}
+            >
+              <Plus className="h-3 w-3" />
+              Add Network
+            </button>
+          )}
         </div>
 
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
@@ -682,7 +776,7 @@ export default function FarmerNetworksView({ isMobile = false }) {
           </svg>
           <input
             type="text"
-            placeholder="Search name, location, contact, crop…"
+            placeholder="Search networks, farmers, contacts, crops…"
             value={search}
             onChange={e => setSearch(e.target.value)}
             style={{
@@ -717,10 +811,14 @@ export default function FarmerNetworksView({ isMobile = false }) {
           <div style={{ padding: 60, textAlign: 'center' }}>
             <Network size={32} style={{ color: '#d1d5db', display: 'block', margin: '0 auto 12px' }} />
             <div style={{ fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
-              {hasQuery ? 'No networks match' : 'No farmer networks yet'}
+              {hasQuery ? 'No networks match' : isCoordinatorView ? 'No networks linked to you yet' : 'No farmer networks yet'}
             </div>
             <div style={{ fontSize: 11, color: '#9ca3af' }}>
-              {hasQuery ? 'Try a different search or filter' : 'Add a farmer group to start tracking harvests and contacts'}
+              {hasQuery
+                ? 'Try a different search or filter'
+                : isCoordinatorView
+                  ? 'Ask the Agribridge team to add your phone number to your farmer network.'
+                  : 'Add a farmer group to start tracking harvests and contacts'}
             </div>
           </div>
         ) : (
@@ -737,6 +835,8 @@ export default function FarmerNetworksView({ isMobile = false }) {
                 network={n}
                 isMobile={isMobile}
                 onEdit={setFormNetwork}
+                canManageNetworks={canManageNetworks}
+                onManageMembers={n => setMembersNetworkId(n._id)}
                 onDelete={setDeleteNetwork}
               />
             ))}
@@ -747,8 +847,17 @@ export default function FarmerNetworksView({ isMobile = false }) {
       {formNetwork && (
         <NetworkFormModal
           network={formNetwork._id ? formNetwork : null}
+          restricted={isCoordinatorView}
           onClose={() => setFormNetwork(null)}
           onSave={handleSave}
+        />
+      )}
+      {membersNetwork && (
+        <MembersModal
+          network={membersNetwork}
+          currentUser={currentUser}
+          onClose={() => setMembersNetworkId(null)}
+          onChanged={handleNetworkChanged}
         />
       )}
       {deleteNetwork && (

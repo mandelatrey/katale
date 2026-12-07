@@ -20,6 +20,7 @@ const ROLE_LABELS = {
   staff:   { label: 'Team Member', color: '#7c3aed', bg: '#ede9fe' },
   farmer:  { label: 'Farmer',      color: '#d97706', bg: '#fef3c7' },
   broker:  { label: 'Broker',      color: '#0284c7', bg: '#e0f2fe' },
+  coordinator: { label: 'Farmer Coordinator', color: '#0f766e', bg: '#ccfbf1' },
 };
 
 const CATEGORIES = [
@@ -28,6 +29,7 @@ const CATEGORIES = [
   { key: 'staff',   label: 'Team Members' },
   { key: 'farmer',  label: 'Farmers'      },
   { key: 'broker',  label: 'Brokers'      },
+  { key: 'coordinator', label: 'Farmer Coordinators' },
 ];
 
 const PERMISSIONS = [
@@ -328,7 +330,13 @@ function AddUserModal({ onClose, onSave, defaultRole }) {
               <option value="staff">Team Member — limited access</option>
               <option value="farmer">Farmer</option>
               <option value="broker">Broker</option>
+              <option value="coordinator">Farmer Coordinator — manages their farmer networks</option>
             </select>
+            {form.role === 'coordinator' && (
+              <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 4 }}>
+                Signs in with a WhatsApp code. They see the farmer networks where this phone number is the contact person or one of the farmers.
+              </div>
+            )}
           </div>
 
           {needsPassword && (

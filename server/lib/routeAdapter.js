@@ -29,7 +29,12 @@ export function handler(fn) {
 // header (dev) or anonymous.
 export function actorFromRequest(req) {
   if (req.user) {
-    return { userId: req.user._id.toString(), role: req.user.role, source: "jwt" };
+    return {
+      userId: req.user._id.toString(),
+      role: req.user.role,
+      phoneE164: req.user.phoneE164,
+      source: "jwt",
+    };
   }
   const id = req.header("x-actor-id") || null;
   return { userId: id, source: id ? "header" : "anonymous" };
