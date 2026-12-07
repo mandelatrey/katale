@@ -94,6 +94,7 @@ export async function runAgent(ctx) {
   let finalText = "";
   let finished = false;
   let servedBy = cfg.model;
+  let groundingRetried = false;
 
   for (let i = 0; i < cfg.maxIterations; i++) {
     const data = await callWithBackoff(
@@ -117,7 +118,20 @@ export async function runAgent(ctx) {
     }
 
     if (!msg.tool_calls?.length) {
-      finalText = (msg.content ?? "").trim();
+      const text = (msg.content ?? "").trim();
+      // Models copy figures from earlier replies in the history instead of
+      // looking them up again ("and beans?" answered with maize's pattern).
+      // A reply with figures but no tool call this turn is sent back once
+      // with an instruction to look them up. (tool_choice "required" would
+      // be stricter, but DeepSeek's providers on OpenRouter reject it.)
+      if (!toolsUsed.length && !groundingRetried && looksLikeData(text) && i + 1 < cfg.maxIterations) {
+        groundingRetried = true;
+        console.warn("[whatsapp-ai/openrouter-agent] reply had figures but no tool call; asking the model to look them up");
+        messages.push({ role: "assistant", content: text });
+        messages.push({ role: "user", content: GROUNDING_NUDGE });
+        continue;
+      }
+      finalText = text;
       finished = true;
       break;
     }
@@ -221,6 +235,16 @@ async function callWithBackoff(fn, maxAttempts) {
       delay *= 2;
     }
   }
+}
+
+const GROUNDING_NUDGE =
+  "Check: that reply has figures, but you did not call a tool for this message, so they " +
+  "may be wrong or out of date. Call the tools needed for this message now and answer only " +
+  "from their results. Do not mention this check.";
+
+/** Money, a quantity, or any number of 3+ digits: things that must come from a tool. */
+function looksLikeData(text) {
+  return /\bUGX\b|\d[\d,.]{2,}|\b\d+\s?(kg|km|%)/i.test(text);
 }
 
 function safeParseArgs(raw) {

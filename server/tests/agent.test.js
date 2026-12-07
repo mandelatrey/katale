@@ -7,6 +7,7 @@ import Price from "../models/Price.js";
 import Payment from "../models/Payment.js";
 import Transaction from "../models/Transaction.js";
 import { runAgent } from "../ai/openrouter-agent.js";
+import { runAgent as runAgentEntry } from "../ai/index.js";
 import { executeTool } from "../ai/tools.js";
 import { accessLevel } from "../ai/access.js";
 import { hasMongo } from "./setup.js";
@@ -168,6 +169,7 @@ describe("runAgent", () => {
 
   it("turns Markdown in the model's reply into WhatsApp formatting", async () => {
     scriptOpenRouter([
+      { content: null, tool_calls: [toolCall("c1", "no_such_tool", {})] },
       { content: "### Pending payments\n\n- **TXN-00029** — UGX 5,896,800\n- **TXN-00018** — UGX 184,000" },
     ]);
     const result = await runAgent({ message: { text: "pending?" }, session: null, ...ctxFor(user("admin")) });
@@ -192,6 +194,36 @@ describe("runAgent", () => {
     await expect(
       runAgent({ message: { text: "hi" }, session: null, ...ctxFor(user("farmer")) }),
     ).rejects.toThrow(/OPENROUTER_MODEL must be a model that supports tool calling/);
+  });
+
+  it("sends back a reply with figures but no tool call, once", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    scriptOpenRouter([
+      { content: "Beans: Arua UGX 2,100/kg." }, // copied from history, no lookup
+      { content: null, tool_calls: [toolCall("c1", "compare_prices", { commodity: "beans" })] },
+      { content: "No recent bean prices." },
+    ]);
+    const result = await runAgent({ message: { text: "and beans?" }, session: null, ...ctxFor(user("farmer")) });
+    expect(result.reply).toBe("No recent bean prices.");
+    expect(requests).toHaveLength(3);
+    expect(requests[1].messages.at(-1).content).toMatch(/did not call a tool/);
+    // The unchecked answer never reaches the session history.
+    expect(JSON.stringify(result.nextSession.history)).not.toContain("2,100");
+  });
+
+  it("does not second-guess replies without figures", async () => {
+    scriptOpenRouter([{ content: "Hi! Ask me about prices or payments." }]);
+    const result = await runAgent({ message: { text: "hi" }, session: null, ...ctxFor(user("farmer")) });
+    expect(result.reply).toBe("Hi! Ask me about prices or payments.");
+    expect(requests).toHaveLength(1);
+  });
+
+  it("is reachable through the ai/index.js entry point the webhook uses", async () => {
+    // The webhook tests mock ai/index.js, so check the real module here.
+    scriptOpenRouter([{ content: "Hello from the agent." }]);
+    const result = await runAgentEntry({ message: { text: "hi" }, session: null, ...ctxFor(user("farmer")) });
+    expect(result.reply).toBe("Hello from the agent.");
+    expect(requests).toHaveLength(1);
   });
 
   it("stops after the iteration limit with a helpful message", async () => {

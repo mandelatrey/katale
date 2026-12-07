@@ -10,9 +10,13 @@ import { providerFromRequest } from "./providers/index.js";
 import { claimInboundMessage } from "./idempotency.js";
 import { describeWebhookBody, maskPhone } from "./log.js";
 import { runAgent } from "../ai/index.js";
+import { ensureDb, dbStatus, describeDbError } from "../lib/db.js";
 
 const FALLBACK_REPLY =
   "Sorry, something went wrong on our end. Please try again in a moment.";
+
+export const DB_UNAVAILABLE_REPLY =
+  "Sorry, I can't reach our records right now. Please try again in a few minutes.";
 
 // Only numbers that belong to a User in the app may use the bot.
 export const NOT_REGISTERED_REPLY =
@@ -22,6 +26,21 @@ export const NOT_REGISTERED_REPLY =
 // Opt-out / opt-in. Always handled by the keyword router, never by the
 // model, and without the session so an AI conversation can't swallow them.
 const COMPLIANCE_COMMAND = /^(stop|start)\s*$/i;
+
+/**
+ * Local testing without a phone: WHATSAPP_DRY_RUN=1 builds the reply while
+ * the request waits and returns it as JSON instead of sending it through
+ * Meta or Twilio. Never in production, and never for requests that came
+ * through a tunnel or proxy (they carry x-forwarded-for) — the reply holds
+ * account data, so only a client on this machine may read it.
+ */
+export function dryRunAllowed(req) {
+  return (
+    process.env.WHATSAPP_DRY_RUN === "1" &&
+    process.env.NODE_ENV !== "production" &&
+    !req.get("x-forwarded-for")
+  );
+}
 
 function sendEmptyTwiml(res) {
   res.type("text/xml").status(200).send("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>");
@@ -47,9 +66,10 @@ export function aiStatus() {
 
 const router = express.Router();
 
-router.get("/health", (_req, res) => {
-  // Configuration only — never key values.
-  res.json({ status: "ok", webhook: "whatsapp", implemented: true, ai: aiStatus() });
+router.get("/health", async (_req, res) => {
+  // Configuration and connectivity only — never key values or the DB URI.
+  const db = await dbStatus();
+  res.json({ status: db.error ? "degraded" : "ok", webhook: "whatsapp", implemented: true, db, ai: aiStatus() });
 });
 
 router.get("/webhook", (req, res) => {
@@ -95,6 +115,17 @@ router.post("/webhook", async (req, res) => {
       ` (${message.text?.length ?? 0} chars${message.location ? ", location" : ""})`,
   );
 
+  if (dryRunAllowed(req)) {
+    let reply = null;
+    await processInboundMessage(provider, message, async ({ text }) => {
+      reply = text;
+    });
+    return res.json({ dryRun: true, reply });
+  }
+  if (process.env.WHATSAPP_DRY_RUN === "1") {
+    console.warn("[whatsapp] WHATSAPP_DRY_RUN ignored: production, or request came through a tunnel/proxy");
+  }
+
   // Acknowledge the provider before database, AI, or outbound API work.
   // Twilio treats a slow webhook as error 11200 and Meta retries slow
   // deliveries, so the reply is produced after the response is sent.
@@ -110,7 +141,22 @@ router.post("/webhook", async (req, res) => {
   );
 });
 
-async function processInboundMessage(provider, message) {
+async function processInboundMessage(provider, message, send = (m) => provider.sendOutbound(m)) {
+  // This route runs before the API's database middleware so the ack is
+  // never delayed, so connect here. Without it every query waits on
+  // mongoose's buffer for 10 s and throws.
+  try {
+    await ensureDb();
+  } catch (err) {
+    console.error(`[whatsapp] database unavailable, can't answer ${message.messageId}: ${describeDbError(err)}`);
+    try {
+      await send({ to: message.fromPhoneE164, text: DB_UNAVAILABLE_REPLY });
+    } catch (sendErr) {
+      console.error("[whatsapp] sendOutbound failed:", sendErr);
+    }
+    return;
+  }
+
   try {
     if (!(await claimInboundMessage(provider.name, message.messageId))) {
       console.log(`[whatsapp] duplicate delivery of ${message.messageId}, skipping`);
@@ -136,7 +182,7 @@ async function processInboundMessage(provider, message) {
       ({ reply, nextSession } = await buildReply({ message, user, session, actor }));
     }
   } catch (err) {
-    console.error("[whatsapp] handler error:", err);
+    console.error(`[whatsapp] handler error for ${message.messageId}: ${err?.message}`, err);
   }
 
   if (nextSession) {
@@ -148,7 +194,7 @@ async function processInboundMessage(provider, message) {
   }
 
   try {
-    await provider.sendOutbound({ to: message.fromPhoneE164, text: reply });
+    await send({ to: message.fromPhoneE164, text: reply });
     console.log(
       `[whatsapp] replied to ${maskPhone(message.fromPhoneE164)} for ${message.messageId}` +
         (reply === FALLBACK_REPLY ? " (fallback reply — see handler error above)" : ""),

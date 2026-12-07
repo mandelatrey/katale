@@ -4,10 +4,12 @@
 // Vercel that background work only survives if it goes through waitUntil.
 // Only phone numbers that belong to a User may use the bot; registered
 // senders are answered by the AI agent, with the keyword router as fallback.
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import express from "express";
 import request from "supertest";
+import mongoose from "mongoose";
 import User from "../models/User.js";
+import { describeDbError } from "../lib/db.js";
 import { hasMongo } from "./setup.js";
 
 const waitUntilMock = vi.fn();
@@ -121,6 +123,88 @@ describe("POST /api/whatsapp/webhook", () => {
     const on = await request(makeApp()).get("/api/whatsapp/health");
     expect(on.body.ai.enabled).toBe(true);
     expect(JSON.stringify(on.body)).not.toContain("secret-value");
+  });
+
+  describe("WHATSAPP_DRY_RUN", () => {
+    const post = (headers = {}) =>
+      request(makeApp())
+        .post("/api/whatsapp/webhook")
+        .set(headers)
+        .send({ message: { messageId: `wamid.dry.${Date.now()}.${seq++}`, fromPhoneE164: "+256700000099", text: "hi" } });
+
+    beforeEach(() => {
+      process.env.WHATSAPP_DRY_RUN = "1";
+    });
+    afterEach(() => {
+      delete process.env.WHATSAPP_DRY_RUN;
+      vi.unstubAllEnvs();
+    });
+
+    it("returns the reply in the response instead of sending it", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      waitUntilMock.mockClear();
+      const res = await post();
+      expect(res.body).toEqual({ dryRun: true, reply: NOT_REGISTERED_REPLY });
+      expect(sendOutbound).not.toHaveBeenCalled();
+      expect(waitUntilMock).not.toHaveBeenCalled();
+    });
+
+    it("is ignored for requests that came through a tunnel", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      waitUntilMock.mockClear();
+      const res = await post({ "x-forwarded-for": "203.0.113.7" });
+      expect(res.body).not.toHaveProperty("reply");
+      expect(waitUntilMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("is ignored in production", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      vi.stubEnv("NODE_ENV", "production");
+      waitUntilMock.mockClear();
+      const res = await post();
+      expect(res.body).not.toHaveProperty("reply");
+      expect(waitUntilMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("reconnects to the database when the connection dropped while idle", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    await User.create({ name: "Amina Farmer", phoneE164: "+256700000014", role: "farmer" });
+    runAgentMock.mockResolvedValue({ reply: "Hello again.", nextSession: { state: "ai", data: {}, history: [] } });
+    const { host, port, name } = mongoose.connection;
+    const previousUri = process.env.MONGODB_URI;
+    process.env.MONGODB_URI = `mongodb://${host}:${port}/${name}`;
+    try {
+      // What a frozen Vercel function wakes up to: no live connection.
+      await mongoose.disconnect();
+      const started = Date.now();
+      const sent = await deliver("+256700000014", "Hey");
+      // Before the fix: User.findOne waited 10 s on mongoose's buffer, threw,
+      // and the sender got "Sorry, something went wrong on our end".
+      expect(sent.text).toBe("Hello again.");
+      expect(Date.now() - started).toBeLessThan(5000);
+      expect(mongoose.connection.readyState).toBe(1);
+    } finally {
+      if (previousUri === undefined) delete process.env.MONGODB_URI;
+      else process.env.MONGODB_URI = previousUri;
+    }
+  });
+
+  it("reports on /health whether the database is reachable", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const res = await request(makeApp()).get("/api/whatsapp/health");
+    expect(res.body.db).toEqual({ state: "connected" });
+  });
+
+  it("explains database failures without leaking credentials", () => {
+    // A fake credential, assembled at runtime so secret scanners don't flag it.
+    const fakePassword = ["not", "a", "real", "password"].join("-");
+    const uri = `mongodb+srv://tester:${fakePassword}@db.example.invalid`;
+    const out = describeDbError(new Error(`bad auth : Authentication failed. ${uri}`));
+    expect(out).toMatch(/rejected the user or password/);
+    expect(out).not.toContain(fakePassword);
+    expect(describeDbError(new Error("querySrv ENOTFOUND _mongodb._tcp.cluster0.x.mongodb.net"))).toMatch(/could not be resolved/);
+    expect(describeDbError(new Error("Server selection timed out after 15000 ms"))).toMatch(/Network Access/);
   });
 
   it("handles STOP with the router, never the agent", async (ctx) => {

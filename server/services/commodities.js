@@ -112,6 +112,8 @@ export async function comparePrices(params, _actor) {
       $group: {
         _id: "$market",
         latestPrice: { $first: "$price" },
+        unit: { $first: "$unit" },
+        currency: { $first: "$currency" },
         marketInfo: { $first: "$market" },
       },
     },
@@ -130,6 +132,8 @@ export async function comparePrices(params, _actor) {
         district: "$marketDetails.district",
         region: "$marketDetails.region",
         price: "$latestPrice",
+        unit: 1,
+        currency: 1,
       },
     },
     { $sort: { price: 1 } },
