@@ -4,7 +4,7 @@
 // Vercel that background work only survives if it goes through waitUntil.
 // Only phone numbers that belong to a User may use the bot; registered
 // senders are answered by the AI agent, with the keyword router as fallback.
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import express from "express";
 import request from "supertest";
 import User from "../models/User.js";
@@ -121,6 +121,48 @@ describe("POST /api/whatsapp/webhook", () => {
     const on = await request(makeApp()).get("/api/whatsapp/health");
     expect(on.body.ai.enabled).toBe(true);
     expect(JSON.stringify(on.body)).not.toContain("secret-value");
+  });
+
+  describe("WHATSAPP_DRY_RUN", () => {
+    const post = (headers = {}) =>
+      request(makeApp())
+        .post("/api/whatsapp/webhook")
+        .set(headers)
+        .send({ message: { messageId: `wamid.dry.${Date.now()}.${seq++}`, fromPhoneE164: "+256700000099", text: "hi" } });
+
+    beforeEach(() => {
+      process.env.WHATSAPP_DRY_RUN = "1";
+    });
+    afterEach(() => {
+      delete process.env.WHATSAPP_DRY_RUN;
+      vi.unstubAllEnvs();
+    });
+
+    it("returns the reply in the response instead of sending it", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      waitUntilMock.mockClear();
+      const res = await post();
+      expect(res.body).toEqual({ dryRun: true, reply: NOT_REGISTERED_REPLY });
+      expect(sendOutbound).not.toHaveBeenCalled();
+      expect(waitUntilMock).not.toHaveBeenCalled();
+    });
+
+    it("is ignored for requests that came through a tunnel", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      waitUntilMock.mockClear();
+      const res = await post({ "x-forwarded-for": "203.0.113.7" });
+      expect(res.body).not.toHaveProperty("reply");
+      expect(waitUntilMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("is ignored in production", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      vi.stubEnv("NODE_ENV", "production");
+      waitUntilMock.mockClear();
+      const res = await post();
+      expect(res.body).not.toHaveProperty("reply");
+      expect(waitUntilMock).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("handles STOP with the router, never the agent", async (ctx) => {

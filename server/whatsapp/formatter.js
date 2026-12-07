@@ -149,11 +149,13 @@ function formatPendingPayments(payments) {
   if (!payments?.length) return "You have no pending payments.";
   const lines = payments.map((p) => {
     const ref = p.transaction?.transactionId ?? p.paymentId;
-    const who = p.paidBy ?? p.paidByUser?.name;
+    const payer = p.paidBy ?? p.paidByUser?.name;
+    const payee = p.paidTo ?? p.paidToUser?.name;
     const commodity = p.transaction?.commodity;
     const date = fmtDate(p.date)?.replace(/ \d{4}$/, "");
     const details = [
-      who ? `from ${who}` : null,
+      payer ? `from ${payer}` : null,
+      payee ? `to ${payee}` : null,
       commodity ? `(${commodity})` : null,
     ].filter(Boolean).join(" ");
     const tail = [humanize(p.method), date].filter(Boolean).join(", ");
