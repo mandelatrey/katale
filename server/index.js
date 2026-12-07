@@ -14,11 +14,10 @@ import intelligenceRoutes from "./routes/intelligence.js";
 import authRoutes from "./routes/auth.js";
 import userRoutes from "./routes/users.js";
 import commodityRoutes from "./routes/commodities.js";
+import { ensureDb, describeDbError } from "./lib/db.js";
 
 const app = express();
 const PORT = process.env.PORT || 3001;
-const MONGODB_URI =
-  process.env.MONGODB_URI || "mongodb://localhost:27017/uganda-markets";
 
 app.use(cors());
 app.use(express.json({ verify: (req, _res, buffer) => { req.rawBody = Buffer.from(buffer); } }));
@@ -26,48 +25,16 @@ app.use(express.urlencoded({ extended: true })); // For Twilio form-encoded webh
 
 // WhatsApp webhooks must be acknowledged without waiting for the database.
 // Twilio reports a slow or failed fetch as error 11200 and retries the event.
+// The webhook connects itself, after the ack (see whatsapp/index.js).
 app.use("/api/whatsapp", whatsappRoutes);
 
-// Serverless cold starts hit /api/* before mongoose has finished connecting,
-// which causes mongoose to buffer the query and eventually time out (~10s).
-// On Vercel, containers are frozen between invocations and Atlas closes idle
-// sockets — so a memoized "connected" promise can outlive the underlying TCP
-// connection. Check readyState on every call and reconnect when it's stale.
-let mongoReady = null;
-function ensureDb() {
-  const state = mongoose.connection.readyState;
-  // 1 = connected, 2 = connecting. Anything else means we must (re)connect.
-  if (state === 1) return Promise.resolve(mongoose.connection);
-  if (state === 2 && mongoReady) return mongoReady;
-
-  mongoReady = mongoose
-    .connect(MONGODB_URI, {
-      maxPoolSize: 10,
-      minPoolSize: 2,
-      connectTimeoutMS: 10000,
-      socketTimeoutMS: 45000,
-      serverSelectionTimeoutMS: 30000,
-    })
-    .then(() => {
-      console.log(
-        "[mongo] MongoDB connected to",
-        MONGODB_URI.replace(/\/\/.*@/, "//***@"),
-      );
-      return mongoose.connection;
-    })
-    .catch((err) => {
-      mongoReady = null; // let the next request retry
-      throw err;
-    });
-  return mongoReady;
-}
-
+// Every other route waits for the database. See lib/db.js.
 app.use(async (req, res, next) => {
   try {
     await ensureDb();
     next();
   } catch (err) {
-    console.error("[mongo] connect failed:", err.message);
+    console.error("[mongo] connect failed:", describeDbError(err));
     res.status(503).json({ error: "Database temporarily unavailable" });
   }
 });
@@ -120,15 +87,7 @@ startServer(PORT);
 // Warm the connection at boot so the first request doesn't pay the full
 // cost. Failures are surfaced per-request by the middleware above.
 ensureDb().catch((err) => {
-  console.error("[mongo] warmup failed:", err.message);
-});
-
-mongoose.connection.on("connected", () =>
-  console.log("[mongo] MongoDB reconnected"),
-);
-mongoose.connection.on("disconnected", () => {
-  console.warn("[mongo] MongoDB disconnected — waiting for reconnection");
-  mongoReady = null; // force ensureDb() to reconnect on the next request
+  console.error("[mongo] warmup failed:", describeDbError(err));
 });
 
 export default app;
