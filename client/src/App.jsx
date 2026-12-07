@@ -25,6 +25,7 @@ import PaymentsView from './components/PaymentsView';
 import ReportsView from './components/ReportsView';
 import StatementsView from './components/StatementsView';
 import UsersView from './components/UsersView';
+import FarmerNetworksView from './components/FarmerNetworksView';
 import AccountModal from './components/AccountModal';
 import AddCommodityModal from './components/AddCommodityModal';
 import ArchitectureView from './components/ArchitectureView';
@@ -38,7 +39,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuCheckboxItem,
 } from './components/ui/dropdown-menu';
-import { ChevronDown, List, Navigation, TriangleAlert, MapPin, Store, Leaf, Receipt, MoreHorizontal, CreditCard, BarChart2, FileText, Users, Bell, Settings, LogOut, Plus } from './components/Icons';
+import { ChevronDown, List, Navigation, TriangleAlert, MapPin, Store, Leaf, Receipt, MoreHorizontal, CreditCard, BarChart2, FileText, Users, Bell, Settings, LogOut, Plus, Network } from './components/Icons';
 import { regions } from './constants';
 import { useCommodities } from './hooks/useCommodities';
 import { useIsMobile } from './hooks/use-mobile';
@@ -179,6 +180,7 @@ function App() {
   const { commodities, add: addCommodity } = useCommodities();
   const [addCommodityOpen, setAddCommodityOpen] = useState(false);
   const canManageCommodities = user?.role === 'admin' || !!user?.permissions?.canManageCommodities;
+  const isTeam = user?.role === 'admin' || user?.role === 'staff';
 
   useEffect(() => {
     if (user?.role !== 'admin') return;
@@ -466,6 +468,10 @@ function App() {
             <Route path={ROUTES.PAYMENTS} element={<PaymentsView currency={currency} />} />
             <Route path={ROUTES.REPORTS} element={<ReportsView currency={currency} />} />
             <Route path={ROUTES.STATEMENTS} element={<StatementsView currency={currency} />} />
+            <Route
+              path={ROUTES.NETWORKS}
+              element={isTeam ? <FarmerNetworksView /> : <Navigate to={ROUTES.TRANSACTIONS} replace />}
+            />
             <Route path={ROUTES.USERS} element={<UsersView currentUser={user} />} />
             <Route path={ROUTES.ARCHITECTURE} element={<ArchitectureView />} />
             <Route path="*" element={<Navigate to={ROUTES.TRANSACTIONS} replace />} />
@@ -686,6 +692,11 @@ function App() {
             {activeTab === 'statements' && (
               <div className="mobile-view-panel">
                 <StatementsView currency={currency} isMobile={true} />
+              </div>
+            )}
+            {activeTab === 'networks' && isTeam && (
+              <div className="mobile-view-panel" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 60px)' }}>
+                <FarmerNetworksView isMobile={true} />
               </div>
             )}
             {activeTab === 'users' && (
@@ -1019,6 +1030,7 @@ function App() {
                   { label: 'Payments',        tab: 'payments',      icon: CreditCard },
                   { label: 'Reports',         tab: 'reports',       icon: BarChart2  },
                   { label: 'Statements',      tab: 'statements',    icon: FileText   },
+                  ...(isTeam ? [{ label: 'Farmer Networks', tab: 'networks', icon: Network }] : []),
                   ...(user?.role === 'admin' ? [{ label: 'Users', tab: 'users', icon: Users }] : []),
                   { label: 'Notifications',   tab: 'notifications', icon: Bell       },
                   { label: 'Company Settings',tab: 'company-settings', icon: Settings },

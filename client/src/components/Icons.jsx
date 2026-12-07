@@ -52,4 +52,6 @@ export const ChevronRight = (p) => <IonIcon name="chevron-forward-outline" {...p
 export const Phone = (p) => <IonIcon name="call-outline" {...p} />;
 export const Pencil = (p) => <IonIcon name="pencil-outline" {...p} />;
 export const Trash2 = (p) => <IonIcon name="trash-outline" {...p} />;
+export const Network = (p) => <IonIcon name="git-network-outline" {...p} />;
+export const Calendar = (p) => <IonIcon name="calendar-outline" {...p} />;
 
