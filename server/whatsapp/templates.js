@@ -35,14 +35,47 @@ export function resumed({ first_name } = {}) {
   return `${greeting} Messages are on again.\n\nReply *HELP* to see what you can ask.`;
 }
 
-export function keywordHelp() {
+/** Menu for "Hi" / "HELP": the AI answers free questions, so lead with examples. */
+export function keywordHelp({ first_name } = {}) {
+  return [
+    `Hi${first_name ? ` ${first_name}` : ""}, I'm the Agribridge assistant. Just ask, for example:`,
+    `• "Price of maize in Gulu"`,
+    `• "Where are beans cheapest?"`,
+    `• "Markets near me" (or share your location)`,
+    `• "My pending payments"`,
+    ``,
+    `Or reply *STOCK* to see what we're buying now, *STOP* to pause messages.`,
+  ].join("\n");
+}
+
+/** Keyword-only menu, for when free questions can't be answered (AI off or failing). */
+export function keywordMenu() {
   return [
     `Reply with one word:`,
-    `*PRICE* — today's prices for your crops`,
-    `*STOCK* — what your farmers have`,
-    `*LESS* — fewer messages`,
-    `*STOP* — pause everything`,
+    `*PRICE* — today's market prices`,
+    `*STOCK* — what we're buying now`,
+    `*STOP* — pause messages`,
   ].join("\n");
+}
+
+/** STOCK: open buy orders per commodity. */
+export function sourcingList({ items = [] } = {}) {
+  if (!items.length) {
+    return `We're not buying anything right now. Reply *PRICE* for today's market prices.`;
+  }
+  const MAX = 8;
+  const lines = items.slice(0, MAX).map((i) => `• ${capitalise(i.label ?? i.commodity)} — ${fmtKg(i.quantity)}`);
+  if (items.length > MAX) lines.push(`…and ${items.length - MAX} more.`);
+  return [`*What we're buying now*`, ...lines, ``, `Have some to sell? Contact the Agribridge team.`].join("\n");
+}
+
+function capitalise(text) {
+  const t = String(text ?? "").replace(/_/g, " ");
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+function fmtKg(qty) {
+  return `${Number(qty).toLocaleString("en-US", { maximumFractionDigits: 2 })} kg`;
 }
 
 // ── Scheduled ───────────────────────────────────────────────────────────────

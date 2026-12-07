@@ -8,18 +8,18 @@ import { fmtDate, fmtMoney, humanize } from "../ai/present.js";
 export function formatReply(result) {
   switch (result.kind) {
     case "help":
-      return t.keywordHelp();
+      return t.keywordHelp({ first_name: result.first_name });
 
     case "unknown":
-      return "Sorry, I didn't catch that.\n\n" + t.keywordHelp();
+      return "Sorry, I didn't catch that.\n\n" + t.keywordMenu();
 
     case "ai_unavailable":
-      return "Sorry, I can't answer questions like that right now.\n\n" + t.keywordHelp();
+      return "Sorry, I can't answer questions like that right now.\n\n" + t.keywordMenu();
+
+    case "sourcing_list":
+      return t.sourcingList({ items: result.items });
 
     case "not_implemented":
-      if (result.intent === "list_stock") {
-        return "Network stock listings are coming soon. Reply *PRICE* for today's market prices.";
-      }
       return "This action isn't wired up yet. Reply *HELP* to see what's available.";
 
     case "session_aborted":
@@ -36,7 +36,7 @@ export function formatReply(result) {
       return "Got it — we'll send fewer updates. Reply *STOP* to pause entirely, *HELP* for everything else.";
 
     case "more_info":
-      return "Reply *PRICE* for prices, *STOCK* for network stock, or *HELP* for the full list.";
+      return "Reply *PRICE* for prices, *STOCK* for what we're buying now, or *HELP* for everything else.";
 
     // ── Triggered (sent by the system, formatted the same way) ─────────────
     case "verification_code":

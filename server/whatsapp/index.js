@@ -27,6 +27,11 @@ export const NOT_REGISTERED_REPLY =
 // model, and without the session so an AI conversation can't swallow them.
 const COMPLIANCE_COMMAND = /^(stop|start)\s*$/i;
 
+// Menu keywords and a bare greeting get the same fixed answer every time,
+// straight from the router: no AI call, no cost, and it works when the AI
+// is down. The AI conversation is left as it was.
+const MENU_COMMAND = /^(help|menu|stock|hi|hello|hey|hallo|habari)[\s.!?]*$/i;
+
 /**
  * Local testing without a phone: WHATSAPP_DRY_RUN=1 builds the reply while
  * the request waits and returns it as JSON instead of sending it through
@@ -206,8 +211,12 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
 
 /** Registered sender: the tool-using agent, with the keyword router as fallback. */
 async function buildReply(ctx) {
-  const compliance = COMPLIANCE_COMMAND.test(ctx.message.text?.trim() ?? "");
-  if (compliance) return routerReply({ ...ctx, session: null });
+  const text = ctx.message.text?.trim() ?? "";
+  if (COMPLIANCE_COMMAND.test(text)) return routerReply({ ...ctx, session: null });
+  if (MENU_COMMAND.test(text)) {
+    const { reply } = await routerReply({ ...ctx, session: null });
+    return { reply, nextSession: undefined };
+  }
 
   const ai = aiStatus();
   if (!ai.enabled) {

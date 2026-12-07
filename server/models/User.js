@@ -54,6 +54,9 @@ const userSchema = new mongoose.Schema(
       canViewStatements:   { type: Boolean, default: false },
       canAddUsers:         { type: Boolean, default: false },
       canManageCommodities:{ type: Boolean, default: false },
+      // Create, update or cancel transactions from WhatsApp. Staff only;
+      // admins always can, farmers and brokers never can (read-only there).
+      canManageTransactions:{ type: Boolean, default: false },
     },
   },
   { minimize: false },

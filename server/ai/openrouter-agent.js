@@ -16,7 +16,7 @@
 //   WHATSAPP_AI_TIMEOUT_MS      per-request timeout, default 20000
 //   WHATSAPP_AI_MAX_ATTEMPTS    attempts per request on 429/5xx, default 3
 
-import { executeTool, openaiToolDeclarations } from "./tools.js";
+import { executeTool, openaiToolDeclarationsFor } from "./tools.js";
 import { buildSystemPrompt } from "./systemPrompt.js";
 import { presentToolResult } from "./present.js";
 import { toWhatsAppText } from "../whatsapp/textFormat.js";
@@ -79,7 +79,7 @@ export async function runAgent(ctx) {
     model: cfg.model,
     temperature: 0.2,
     max_tokens: cfg.maxTokens,
-    tools: openaiToolDeclarations,
+    tools: openaiToolDeclarationsFor(ctx.user),
     tool_choice: "auto",
     // Only route to providers that honour every parameter sent — above all
     // `tools`. Without this OpenRouter may pick a provider that ignores the
@@ -95,6 +95,7 @@ export async function runAgent(ctx) {
   let finished = false;
   let servedBy = cfg.model;
   let groundingRetried = false;
+  let uncheckedText = null;
 
   for (let i = 0; i < cfg.maxIterations; i++) {
     const data = await callWithBackoff(
@@ -119,19 +120,35 @@ export async function runAgent(ctx) {
 
     if (!msg.tool_calls?.length) {
       const text = (msg.content ?? "").trim();
-      // Models copy figures from earlier replies in the history instead of
-      // looking them up again ("and beans?" answered with maize's pattern).
-      // A reply with figures but no tool call this turn is sent back once
-      // with an instruction to look them up. (tool_choice "required" would
-      // be stricter, but DeepSeek's providers on OpenRouter reject it.)
-      if (!toolsUsed.length && !groundingRetried && looksLikeData(text) && i + 1 < cfg.maxIterations) {
+      // Models answer from earlier replies in the history instead of
+      // looking things up again: "and beans?" got maize's numbers, and
+      // "Mark TXN-00029 confirmed" got an old "not found". A reply with
+      // figures, or about a specific record, with no tool call this turn is
+      // sent back once to be looked up. (tool_choice "required" would be
+      // stricter, but DeepSeek's providers on OpenRouter reject it.)
+      const needsLookup = looksLikeData(text) || mentionsRecord(text) || mentionsRecord(ctx.message.text);
+      if (!toolsUsed.length && !groundingRetried && needsLookup && i + 1 < cfg.maxIterations) {
         groundingRetried = true;
-        console.warn("[whatsapp-ai/openrouter-agent] reply had figures but no tool call; asking the model to look them up");
+        uncheckedText = text;
+        console.warn("[whatsapp-ai/openrouter-agent] reply was about data but called no tool; asking the model to look it up");
         messages.push({ role: "assistant", content: text });
         messages.push({ role: "user", content: GROUNDING_NUDGE });
         continue;
       }
-      finalText = text;
+      // Some models return nothing after the nudge when no lookup was needed
+      // (e.g. they were declining a request). Their first reply stands then,
+      // unless it carried figures.
+      if (!text && uncheckedText && !looksLikeData(uncheckedText)) {
+        finalText = uncheckedText;
+        finished = true;
+        break;
+      }
+      if (looksLikeRawJson(text)) {
+        console.warn("[whatsapp-ai/openrouter-agent] model replied with raw JSON; not sending it");
+        finalText = "";
+      } else {
+        finalText = text;
+      }
       finished = true;
       break;
     }
@@ -238,13 +255,33 @@ async function callWithBackoff(fn, maxAttempts) {
 }
 
 const GROUNDING_NUDGE =
-  "Check: that reply has figures, but you did not call a tool for this message, so they " +
-  "may be wrong or out of date. Call the tools needed for this message now and answer only " +
-  "from their results. Do not mention this check.";
+  "Check: that reply is about records or figures, but you did not call a tool for this " +
+  "message, and earlier replies may be wrong or out of date. Call the tools needed for this " +
+  "message now and answer only from their results. If it truly needs no lookup (for example " +
+  "you are declining the request), send the same reply again. Do not mention this check.";
 
 /** Money, a quantity, or any number of 3+ digits: things that must come from a tool. */
 function looksLikeData(text) {
-  return /\bUGX\b|\d[\d,.]{2,}|\b\d+\s?(kg|km|%)/i.test(text);
+  // References the user typed ("Cancel TXN-00018") are not figures.
+  const withoutRefs = text.replace(/\b[A-Z]{2,}-\d+\b/gi, "");
+  return /\bUGX\b|\d[\d,.]{2,}|\b\d+\s?(kg|km|%)/i.test(withoutRefs);
+}
+
+/** A specific record reference like TXN-00029 or PAY-00018. */
+function mentionsRecord(text) {
+  return /\b(TXN|PAY)-\d+\b/i.test(text ?? "");
+}
+
+/** The model pasted a tool result instead of writing a message. */
+function looksLikeRawJson(text) {
+  const t = text.replace(/^```(json)?\s*|```$/gi, "").replace(/^json\s*/i, "").trim();
+  if (!/^[[{]/.test(t)) return false;
+  try {
+    JSON.parse(t);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function safeParseArgs(raw) {

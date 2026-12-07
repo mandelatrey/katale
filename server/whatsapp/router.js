@@ -2,9 +2,9 @@ import { parseIntentAsync } from "./intents/parse.js";
 import { listLatestPrices } from "../services/commodities.js";
 import { listMarkets, listNearbyMarkets } from "../services/markets.js";
 import { permittedTransaction, scopedPayments } from "../ai/tools.js";
-import { accessLevel } from "../ai/access.js";
+import { accessLevel, canManageTransactions } from "../ai/access.js";
 import { listStatements } from "../services/statements.js";
-import { updateTransaction } from "../services/transactions.js";
+import { listSourcingDemand, updateTransaction } from "../services/transactions.js";
 import User from "../models/User.js";
 
 const IDLE = { state: "idle", data: {} };
@@ -25,7 +25,7 @@ export async function route(ctx) {
   try {
     switch (intent.kind) {
       case "help":
-        return { kind: "help", nextSession: IDLE };
+        return { kind: "help", first_name: user?.name?.split(" ")[0] ?? null, nextSession: IDLE };
 
       case "price_check":
         return await handlePriceCheck(intent.args ?? {}, actor);
@@ -72,7 +72,7 @@ export async function route(ctx) {
         return { kind: "more_info", nextSession: IDLE };
 
       case "list_stock":
-        return { kind: "not_implemented", intent: "list_stock", nextSession: IDLE };
+        return { kind: "sourcing_list", items: await listSourcingDemand({}, actor), nextSession: IDLE };
 
       case "confirm_yes":
       case "confirm_no":
@@ -249,20 +249,24 @@ async function handleOptIn(user, _actor) {
 
 async function handleCancelTransaction(args, user, actor) {
   const ref = args.ref;
-  // updateTransaction expects a Mongo ObjectId. TXN-XXXXX codes would
-  // need a service-layer lookup we haven't written yet, so accept the
-  // raw id for now and let the service reject anything else.
-  if (!ref || /^TXN-/i.test(ref)) {
+  if (!ref) {
     return {
       kind: "error",
-      message:
-        "Tell me which transaction to cancel using its 24-character id.",
+      message: "Tell me which transaction to cancel, e.g. CANCEL TXN-00029.",
+      nextSession: IDLE,
+    };
+  }
+  if (!canManageTransactions(user)) {
+    return {
+      kind: "error",
+      message: "You can view your transactions here, but changes like cancelling go through the Agribridge team.",
       nextSession: IDLE,
     };
   }
   if (accessLevel(user, "transactions") === "none") return notPermitted("transactions");
-  // Throws "Transaction not found" for ids the sender isn't linked to.
-  await permittedTransaction(ref, { user, actor });
-  const txn = await updateTransaction({ id: ref, status: "cancelled" }, actor);
+  // Accepts TXN-… or an id; throws "Transaction not found" for ones the
+  // sender isn't linked to.
+  const found = await permittedTransaction(ref, { user, actor });
+  const txn = await updateTransaction({ id: found._id.toString(), status: "cancelled" }, actor);
   return { kind: "cancel_transaction", transaction: txn, nextSession: IDLE };
 }

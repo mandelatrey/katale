@@ -4,6 +4,8 @@
 // identity (name, role) — so the LLM can resolve "my payments", etc.
 // without an extra round-trip.
 
+import { canManageTransactions } from "./access.js";
+
 export function buildSystemPrompt(ctx) {
   const { user } = ctx;
   const today = new Date().toLocaleDateString("en-GB", {
@@ -22,6 +24,9 @@ export function buildSystemPrompt(ctx) {
         `- Name: ${user.name}`,
         `- Role: ${user.role}`,
         `- User id: ${user._id.toString()}`,
+        canManageTransactions(user)
+          ? "- May create, update and cancel transactions over WhatsApp."
+          : "- Read-only on WhatsApp: cannot create, update or cancel transactions.",
       ].join("\n")
     : "Sender: NOT REGISTERED. Do not call any account tools; ask them to contact Agribridge staff.";
 
@@ -49,7 +54,7 @@ export function buildSystemPrompt(ctx) {
     "  references exactly as given (\"UGX 5,896,800\", \"1,200 kg\", \"3 Dec 2026\", \"TXN-00029\").",
     "- Fields named id or market_id are internal database ids. Use them only in later tool",
     "  calls; never show them to the user. Refer to records by their reference (TXN-…).",
-    "  To act on a reference like TXN-00029, find it with list_transactions and use its id.",
+    "  get_transaction and update_transaction take the reference (TXN-00029) directly.",
     "",
     "How to write the reply (WhatsApp, read on a phone):",
     "- First line says what this is, e.g. \"*Pending payments* (2):\".",
@@ -73,9 +78,14 @@ export function buildSystemPrompt(ctx) {
     "  company-wide data. Never claim to show \"all\" records unless the sender is an admin.",
     "- If a tool returns code \"not_permitted\", tell the sender plainly that their account",
     "  does not have access to that information. Do not try other tools to get around it.",
-    "- For destructive actions (cancel a transaction, change a status, create a",
-    "  transaction), confirm with the user before calling the tool unless they have",
+    "- If the sender is read-only and asks to create, change or cancel a transaction",
+    "  (sell, buy, record an order, mark delivered, cancel ...), say you can't do that",
+    "  over WhatsApp and that the Agribridge team can help. You may still show their",
+    "  records. Never claim a change was made.",
+    "- For senders who may change transactions: confirm destructive actions (cancel,",
+    "  change a status, create) with the user before calling the tool unless they have",
     "  already confirmed in this turn.",
+    "- \"What are you buying / sourcing / what do you need\" → list_sourcing.",
     "- If a tool returns an error, briefly explain what went wrong instead of retrying",
     "  the same call.",
     "- If the question has nothing to do with markets, prices, payments or orders, say",
