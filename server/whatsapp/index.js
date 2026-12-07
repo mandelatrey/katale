@@ -10,9 +10,13 @@ import { providerFromRequest } from "./providers/index.js";
 import { claimInboundMessage } from "./idempotency.js";
 import { describeWebhookBody, maskPhone } from "./log.js";
 import { runAgent } from "../ai/index.js";
+import { ensureDb, dbStatus, describeDbError } from "../lib/db.js";
 
 const FALLBACK_REPLY =
   "Sorry, something went wrong on our end. Please try again in a moment.";
+
+export const DB_UNAVAILABLE_REPLY =
+  "Sorry, I can't reach our records right now. Please try again in a few minutes.";
 
 // Only numbers that belong to a User in the app may use the bot.
 export const NOT_REGISTERED_REPLY =
@@ -62,9 +66,10 @@ export function aiStatus() {
 
 const router = express.Router();
 
-router.get("/health", (_req, res) => {
-  // Configuration only — never key values.
-  res.json({ status: "ok", webhook: "whatsapp", implemented: true, ai: aiStatus() });
+router.get("/health", async (_req, res) => {
+  // Configuration and connectivity only — never key values or the DB URI.
+  const db = await dbStatus();
+  res.json({ status: db.error ? "degraded" : "ok", webhook: "whatsapp", implemented: true, db, ai: aiStatus() });
 });
 
 router.get("/webhook", (req, res) => {
@@ -137,6 +142,21 @@ router.post("/webhook", async (req, res) => {
 });
 
 async function processInboundMessage(provider, message, send = (m) => provider.sendOutbound(m)) {
+  // This route runs before the API's database middleware so the ack is
+  // never delayed, so connect here. Without it every query waits on
+  // mongoose's buffer for 10 s and throws.
+  try {
+    await ensureDb();
+  } catch (err) {
+    console.error(`[whatsapp] database unavailable, can't answer ${message.messageId}: ${describeDbError(err)}`);
+    try {
+      await send({ to: message.fromPhoneE164, text: DB_UNAVAILABLE_REPLY });
+    } catch (sendErr) {
+      console.error("[whatsapp] sendOutbound failed:", sendErr);
+    }
+    return;
+  }
+
   try {
     if (!(await claimInboundMessage(provider.name, message.messageId))) {
       console.log(`[whatsapp] duplicate delivery of ${message.messageId}, skipping`);
@@ -162,7 +182,7 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
       ({ reply, nextSession } = await buildReply({ message, user, session, actor }));
     }
   } catch (err) {
-    console.error("[whatsapp] handler error:", err);
+    console.error(`[whatsapp] handler error for ${message.messageId}: ${err?.message}`, err);
   }
 
   if (nextSession) {
