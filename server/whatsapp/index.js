@@ -23,6 +23,21 @@ export const NOT_REGISTERED_REPLY =
 // model, and without the session so an AI conversation can't swallow them.
 const COMPLIANCE_COMMAND = /^(stop|start)\s*$/i;
 
+/**
+ * Local testing without a phone: WHATSAPP_DRY_RUN=1 builds the reply while
+ * the request waits and returns it as JSON instead of sending it through
+ * Meta or Twilio. Never in production, and never for requests that came
+ * through a tunnel or proxy (they carry x-forwarded-for) — the reply holds
+ * account data, so only a client on this machine may read it.
+ */
+export function dryRunAllowed(req) {
+  return (
+    process.env.WHATSAPP_DRY_RUN === "1" &&
+    process.env.NODE_ENV !== "production" &&
+    !req.get("x-forwarded-for")
+  );
+}
+
 function sendEmptyTwiml(res) {
   res.type("text/xml").status(200).send("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>");
 }
@@ -95,6 +110,17 @@ router.post("/webhook", async (req, res) => {
       ` (${message.text?.length ?? 0} chars${message.location ? ", location" : ""})`,
   );
 
+  if (dryRunAllowed(req)) {
+    let reply = null;
+    await processInboundMessage(provider, message, async ({ text }) => {
+      reply = text;
+    });
+    return res.json({ dryRun: true, reply });
+  }
+  if (process.env.WHATSAPP_DRY_RUN === "1") {
+    console.warn("[whatsapp] WHATSAPP_DRY_RUN ignored: production, or request came through a tunnel/proxy");
+  }
+
   // Acknowledge the provider before database, AI, or outbound API work.
   // Twilio treats a slow webhook as error 11200 and Meta retries slow
   // deliveries, so the reply is produced after the response is sent.
@@ -110,7 +136,7 @@ router.post("/webhook", async (req, res) => {
   );
 });
 
-async function processInboundMessage(provider, message) {
+async function processInboundMessage(provider, message, send = (m) => provider.sendOutbound(m)) {
   try {
     if (!(await claimInboundMessage(provider.name, message.messageId))) {
       console.log(`[whatsapp] duplicate delivery of ${message.messageId}, skipping`);
@@ -148,7 +174,7 @@ async function processInboundMessage(provider, message) {
   }
 
   try {
-    await provider.sendOutbound({ to: message.fromPhoneE164, text: reply });
+    await send({ to: message.fromPhoneE164, text: reply });
     console.log(
       `[whatsapp] replied to ${maskPhone(message.fromPhoneE164)} for ${message.messageId}` +
         (reply === FALLBACK_REPLY ? " (fallback reply — see handler error above)" : ""),
