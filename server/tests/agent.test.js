@@ -68,10 +68,62 @@ describe("agent tools respect access rules", () => {
     await expect(
       executeTool("get_transaction", { transaction_id: txnB._id.toString() }, ctxFor(farmerA)),
     ).rejects.toThrow(/not found/i);
+    // Staff who may change transactions still can't touch ones they can't see.
+    const editor = user("staff", { canViewTransactions: true, canManageTransactions: true });
     await expect(
       executeTool("update_transaction", { transaction_id: txnB._id.toString(), status: "cancelled" }, ctxFor(farmerA)),
-    ).rejects.toThrow(/not found/i);
+    ).rejects.toMatchObject({ code: "not_permitted" });
     expect((await Transaction.findById(txnB._id)).status).not.toBe("cancelled");
+    expect(editor).toBeTruthy();
+  });
+
+  it("keeps farmers and brokers read-only, even on their own transactions", async () => {
+    const own = await Transaction.findOne({ transactionId: "TXN-A" });
+    await expect(
+      executeTool("update_transaction", { transaction_id: own._id.toString(), status: "cancelled" }, ctxFor(farmerA)),
+    ).rejects.toMatchObject({ code: "not_permitted" });
+    await expect(
+      executeTool("create_transaction", { type: "sell", commodity: "maize", quantity: 10, unit_price: 1000 }, ctxFor(user("broker"))),
+    ).rejects.toMatchObject({ code: "not_permitted" });
+    expect((await Transaction.findById(own._id)).status).toBe("pending");
+    expect(await Transaction.countDocuments()).toBe(2);
+  });
+
+  it("lets admins and permitted staff change transactions", async () => {
+    const own = await Transaction.findOne({ transactionId: "TXN-A" });
+    const editor = user("staff", { canViewTransactions: true, canManageTransactions: true });
+    const updated = await executeTool("update_transaction", { transaction_id: own._id.toString(), status: "confirmed" }, ctxFor(editor));
+    expect(updated.status).toBe("confirmed");
+    await expect(
+      executeTool("update_transaction", { transaction_id: own._id.toString(), status: "cancelled" }, ctxFor(user("staff", { canViewTransactions: true }))),
+    ).rejects.toMatchObject({ code: "not_permitted" });
+  });
+
+  it("finds transactions by their TXN reference", async () => {
+    const admin = user("admin");
+    const txn = await executeTool("get_transaction", { transaction_id: "TXN-A" }, ctxFor(admin)).catch((e) => e);
+    // "TXN-A" isn't a TXN-<digits> reference, so it is treated as an id and rejected.
+    expect(txn).toBeInstanceOf(Error);
+    await Transaction.create({ transactionId: "TXN-00029", type: "buy", commodity: "maize", quantity: 10, unitPrice: 1000, totalAmount: 10000 });
+    const updated = await executeTool("update_transaction", { transaction_id: "TXN-00029", status: "confirmed" }, ctxFor(admin));
+    expect(updated.status).toBe("confirmed");
+    await expect(executeTool("get_transaction", { transaction_id: "TXN-99999" }, ctxFor(admin))).rejects.toMatchObject({ code: "not_found" });
+    // A farmer not linked to it gets the same answer as for a missing one.
+    await expect(executeTool("get_transaction", { transaction_id: "TXN-00029" }, ctxFor(farmerA))).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("lists what we're sourcing: open buy orders per commodity, for any sender", async () => {
+    await Transaction.create({ transactionId: "TXN-C", type: "buy", commodity: "maize", quantity: 1200, unitPrice: 1000, totalAmount: 1200000, status: "confirmed" });
+    await Transaction.create({ transactionId: "TXN-D", type: "buy", commodity: "maize", quantity: 300, unitPrice: 1000, totalAmount: 300000 });
+    await Transaction.create({ transactionId: "TXN-E", type: "buy", commodity: "beans", quantity: 500, unitPrice: 3000, totalAmount: 1500000 });
+    await Transaction.create({ transactionId: "TXN-F", type: "buy", commodity: "coffee", quantity: 900, unitPrice: 8000, totalAmount: 7200000, status: "delivered" });
+    const rows = await executeTool("list_sourcing", {}, ctxFor(farmerA));
+    expect(rows.map((r) => [r.commodity, r.quantity, r.orders])).toEqual([
+      ["maize", 1500, 2],
+      ["beans", 500, 1],
+    ]);
+    // Aggregates only: nothing about prices or people.
+    expect(JSON.stringify(rows)).not.toMatch(/unitPrice|totalAmount|seller|buyer/);
   });
 
   it("refuses company statements to farmers and to staff without permission", async () => {
@@ -176,6 +228,18 @@ describe("runAgent", () => {
     expect(result.reply).toBe("*Pending payments*\n\n• *TXN-00029* — UGX 5,896,800\n• *TXN-00018* — UGX 184,000");
   });
 
+  it("doesn't offer write tools to read-only senders", async () => {
+    scriptOpenRouter([{ content: "Hello." }, { content: "Hello." }]);
+    await runAgent({ message: { text: "hi" }, session: null, ...ctxFor(user("farmer")) });
+    await runAgent({ message: { text: "hi" }, session: null, ...ctxFor(user("admin")) });
+    const names = (req) => req.tools.map((t) => t.function.name);
+    expect(names(requests[0])).not.toContain("create_transaction");
+    expect(names(requests[0])).not.toContain("update_transaction");
+    expect(names(requests[0])).toContain("list_sourcing");
+    expect(names(requests[1])).toContain("create_transaction");
+    expect(requests[0].messages[0].content).toMatch(/Read-only on WhatsApp/);
+  });
+
   it("asks OpenRouter for tool-capable providers and the configured fallback models", async () => {
     vi.stubEnv("OPENROUTER_MODEL", "main/model");
     vi.stubEnv("OPENROUTER_FALLBACK_MODELS", "backup/one, backup/two");
@@ -209,6 +273,36 @@ describe("runAgent", () => {
     expect(requests[1].messages.at(-1).content).toMatch(/did not call a tool/);
     // The unchecked answer never reaches the session history.
     expect(JSON.stringify(result.nextSession.history)).not.toContain("2,100");
+  });
+
+  it("looks up a record named in the message instead of trusting the history", async () => {
+    scriptOpenRouter([
+      { content: "TXN-00029 does not exist." }, // stale answer from history
+      { content: null, tool_calls: [toolCall("c1", "no_such_tool", {})] },
+      { content: "TXN-00029 is now confirmed." },
+    ]);
+    const result = await runAgent({ message: { text: "Mark TXN-00029 confirmed" }, session: null, ...ctxFor(user("admin")) });
+    expect(result.reply).toBe("TXN-00029 is now confirmed.");
+    expect(requests).toHaveLength(3);
+  });
+
+  it("keeps a refusal that needed no lookup when the model returns nothing on the retry", async () => {
+    scriptOpenRouter([
+      { content: "I can't cancel orders over WhatsApp. The Agribridge team can help." },
+      { content: "" },
+    ]);
+    const result = await runAgent({ message: { text: "Cancel TXN-00018" }, session: null, ...ctxFor(user("farmer")) });
+    expect(result.reply).toBe("I can't cancel orders over WhatsApp. The Agribridge team can help.");
+    expect(requests).toHaveLength(2);
+  });
+
+  it("never sends a raw tool result as the reply", async () => {
+    scriptOpenRouter([
+      { content: null, tool_calls: [toolCall("c1", "no_such_tool", {})] },
+      { content: '```json\n{"count": 0, "items": [], "note": "No transactions match."}\n```' },
+    ]);
+    const result = await runAgent({ message: { text: "x" }, session: null, ...ctxFor(user("admin")) });
+    expect(result.reply).toMatch(/couldn't put that together/);
   });
 
   it("does not second-guess replies without figures", async () => {

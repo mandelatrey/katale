@@ -111,6 +111,37 @@ export async function getTransactionStats(_params = {}, _actor) {
   );
 }
 
+// Buy orders that are still open: what Agribridge is sourcing right now.
+// "in_transit" and "delivered" orders are already sourced, so they don't
+// count. Totals per commodity only — no prices, buyers or sellers, since
+// any registered WhatsApp sender may see this.
+const OPEN_BUY_STATUSES = ["pending", "confirmed"];
+
+export async function listSourcingDemand(_params = {}, _actor) {
+  return Transaction.aggregate([
+    { $match: { type: "buy", status: { $in: OPEN_BUY_STATUSES } } },
+    {
+      $group: {
+        _id: "$commodity",
+        quantity: { $sum: "$quantity" },
+        orders: { $sum: 1 },
+      },
+    },
+    { $match: { quantity: { $gt: 0 } } },
+    { $lookup: { from: "commodities", localField: "_id", foreignField: "key", as: "info" } },
+    {
+      $project: {
+        _id: 0,
+        commodity: "$_id",
+        label: { $ifNull: [{ $first: "$info.label" }, "$_id"] },
+        quantity: 1,
+        orders: 1,
+      },
+    },
+    { $sort: { quantity: -1, commodity: 1 } },
+  ]);
+}
+
 export async function getTransactionById(params, _actor) {
   const { id } = parse(transactionIdSchema, params, "transaction id");
   const txn = await Transaction.findById(id).populate([

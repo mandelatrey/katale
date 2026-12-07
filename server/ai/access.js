@@ -9,8 +9,12 @@
 //   broker, farmer  — only payments and transactions they are linked to;
 //                     no company-wide statements
 //
-// Market data (prices, markets, reports, insights) is open to every
-// registered sender.
+// Market data (prices, markets, reports, insights, what we're sourcing) is
+// open to every registered sender.
+//
+// Changing records over WhatsApp (create, update, cancel a transaction) is
+// limited to admins and to staff with permissions.canManageTransactions.
+// Farmers and brokers are read-only on WhatsApp whatever their flags say.
 
 import mongoose from "mongoose";
 import Transaction from "../models/Transaction.js";
@@ -35,6 +39,22 @@ export function accessLevel(user, resource) {
   // Farmers and brokers: their own records only. Statements are
   // company-wide, so there is no "own" slice of them.
   return resource === "statements" ? "none" : "own";
+}
+
+/** Whether the sender may create or change transactions over WhatsApp. */
+export function canManageTransactions(user) {
+  if (!user) return false;
+  if (user.role === "admin") return true;
+  if (user.role === "staff") return !!user.permissions?.canManageTransactions;
+  return false;
+}
+
+export function notPermittedToChange() {
+  const err = new Error(
+    "The sender has read-only access on WhatsApp and cannot create or change transactions.",
+  );
+  err.code = "not_permitted";
+  return err;
 }
 
 export function notPermitted(what) {

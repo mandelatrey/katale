@@ -263,6 +263,36 @@ describe("whatsapp router (DB-backed)", () => {
     expect(result.kind).toBe("error");
     expect((await Transaction.findById(txn._id)).status).not.toBe("cancelled");
   });
+
+  it("won't let a farmer cancel even their own transaction over WhatsApp", async () => {
+    const txn = await Transaction.create({
+      transactionId: "TXN-00077", type: "sell", commodity: "maize", quantity: 10,
+      unitPrice: 1000, totalAmount: 10000, sellerUser: FARMER._id,
+    });
+    const result = await route({
+      message: { fromPhoneE164: "+256700000002", text: `cancel ${txn._id.toString()}` },
+      user: FARMER,
+      session: null,
+      actor: { userId: FARMER._id.toString(), role: "farmer", source: "whatsapp" },
+    });
+    expect(formatReply(result)).toMatch(/go through the Agribridge team/);
+    expect((await Transaction.findById(txn._id)).status).toBe("pending");
+  });
+
+  it("answers STOCK with open buy orders per commodity", async () => {
+    await Transaction.create({ transactionId: "TXN-00090", type: "buy", commodity: "maize", quantity: 12000, unitPrice: 1000, totalAmount: 12000000 });
+    await Transaction.create({ transactionId: "TXN-00091", type: "buy", commodity: "beans", quantity: 3500, unitPrice: 3000, totalAmount: 10500000, status: "confirmed" });
+    await Transaction.create({ transactionId: "TXN-00092", type: "sell", commodity: "rice", quantity: 999, unitPrice: 3000, totalAmount: 2997000 });
+    const result = await route({
+      message: { fromPhoneE164: "+256700000002", text: "STOCK" },
+      user: FARMER,
+      session: null,
+      actor: { userId: FARMER._id.toString(), role: "farmer", source: "whatsapp" },
+    });
+    expect(formatReply(result)).toBe(
+      "*What we're buying now*\n• Maize — 12,100 kg\n• Beans — 3,500 kg\n\nHave some to sell? Contact the Agribridge team.",
+    );
+  });
 });
 
 describe("whatsapp formatter", () => {

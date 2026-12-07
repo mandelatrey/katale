@@ -38,6 +38,7 @@ const PERMISSIONS = [
   { key: 'canViewStatements',    label: 'View Statements'    },
   { key: 'canAddUsers',          label: 'Add Users'          },
   { key: 'canManageCommodities', label: 'Manage Commodities' },
+  { key: 'canManageTransactions', label: 'Change Transactions on WhatsApp' },
 ];
 
 function RoleBadge({ role }) {
@@ -234,7 +235,7 @@ function AddUserModal({ onClose, onSave, defaultRole }) {
       canViewCommodities: true,
       canViewTransactions: false,
       canViewPayments: false, canViewReports: false, canViewStatements: false,
-      canAddUsers: false, canManageCommodities: false,
+      canAddUsers: false, canManageCommodities: false, canManageTransactions: false,
     },
   });
   const [revealPassword, setRevealPassword] = useState(false);

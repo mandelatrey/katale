@@ -13,6 +13,7 @@
  *   getTransactionById(id)      — single transaction with populated references
  *   createTransaction(data)     — create transaction with optional auto-linked payment
  *   updateTransaction(id, data) — update allowed transaction fields
+ *   getSourcingDemand()         — open buy orders totalled per commodity (what we're sourcing)
  *
  * payments:
  *   getPayments(filters)        — list payments with optional status/method/limit/skip
@@ -51,6 +52,7 @@ export {
   getTransactionById,
   createTransaction,
   updateTransaction,
+  listSourcingDemand as getSourcingDemand,
 } from "./services/transactions.js";
 
 export {

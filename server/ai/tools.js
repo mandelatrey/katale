@@ -27,6 +27,7 @@ import {
   getInsights,
   getStatements,
   getReports,
+  getSourcingDemand,
 } from "../mcp.js";
 import Payment from "../models/Payment.js";
 import Transaction from "../models/Transaction.js";
@@ -35,6 +36,8 @@ import { listPaymentsSchema } from "../services/schemas/payments.js";
 import { listTransactionsSchema } from "../services/schemas/transactions.js";
 import {
   accessLevel,
+  canManageTransactions,
+  notPermittedToChange,
   notPermitted,
   ownPaymentFilter,
   ownTransactionFilter,
@@ -42,6 +45,8 @@ import {
 } from "./access.js";
 
 const OBJECT_ID_PATTERN = "^[a-fA-F0-9]{24}$";
+const TXN_ID_DESCRIPTION =
+  "The transaction's reference as the user sees it, e.g. TXN-00029 (a 24-char database id also works).";
 
 // Same populate shape as services/transactions.js so scoped and unscoped
 // results look identical to the model.
@@ -92,18 +97,42 @@ async function scopedTransactions(input, ctx) {
   return Transaction.find(filter).populate(TXN_POPULATE).sort({ date: -1 }).limit(limit);
 }
 
-/** Load a transaction and confirm the sender may see it. */
-export async function permittedTransaction(id, ctx) {
+const TXN_REFERENCE = /^TXN-\d+$/i;
+
+function transactionNotFound() {
+  const err = new Error("Transaction not found");
+  err.code = "not_found";
+  return err;
+}
+
+/**
+ * Load a transaction by its TXN-… reference or database id, and confirm
+ * the sender may see it. People only ever see references, so the model
+ * passes those; ids still work for callers that have one.
+ */
+export async function permittedTransaction(ref, ctx) {
   const level = accessLevel(ctx.user, "transactions");
   if (level === "none") throw notPermitted("transactions");
+  let id = String(ref ?? "").trim();
+  if (TXN_REFERENCE.test(id)) {
+    const found = await Transaction.findOne({ transactionId: id.toUpperCase() }).select("_id").lean();
+    if (!found) throw transactionNotFound();
+    id = found._id.toString();
+  }
   const txn = await getTransactionById({ id }, ctx.actor);
   if (level === "own" && !ownsTransaction(txn, ctx.user._id)) {
     // Same answer as a missing id, so other users' ids can't be probed.
-    const err = new Error("Transaction not found");
-    err.code = "not_found";
-    throw err;
+    throw transactionNotFound();
   }
   return txn;
+}
+
+// Tools that change records. Hidden from, and refused to, senders who are
+// read-only on WhatsApp (see canManageTransactions in access.js).
+const WRITE_TOOLS = new Set(["create_transaction", "update_transaction"]);
+
+function requireWriteAccess(ctx) {
+  if (!canManageTransactions(ctx.user)) throw notPermittedToChange();
 }
 
 function requireUser(ctx, action) {
@@ -349,11 +378,11 @@ const TOOLS = [
     definition: {
       name: "get_transaction",
       description:
-        "Fetch one transaction by 24-char Mongo ObjectId. Use when the user references a specific order.",
+        "Fetch one transaction (order) by its reference, e.g. TXN-00029. Use when the user names a specific order.",
       input_schema: {
         type: "object",
         properties: {
-          transaction_id: { type: "string", pattern: OBJECT_ID_PATTERN },
+          transaction_id: { type: "string", description: TXN_ID_DESCRIPTION },
         },
         required: ["transaction_id"],
       },
@@ -365,11 +394,11 @@ const TOOLS = [
     definition: {
       name: "update_transaction",
       description:
-        "Update a transaction's status or fields. Destructive — confirm with the user first. `transaction_id` is the 24-char Mongo ObjectId, NOT the human-readable TXN-XXXXX code.",
+        "Update a transaction's status or notes. Destructive — confirm with the user first.",
       input_schema: {
         type: "object",
         properties: {
-          transaction_id: { type: "string", pattern: OBJECT_ID_PATTERN },
+          transaction_id: { type: "string", description: TXN_ID_DESCRIPTION },
           status: {
             type: "string",
             enum: [
@@ -387,9 +416,10 @@ const TOOLS = [
     },
     handler: async (input, ctx) => {
       requireUser(ctx, "update_transaction");
+      requireWriteAccess(ctx);
       const { transaction_id, ...rest } = input;
-      await permittedTransaction(transaction_id, ctx);
-      return updateTransaction({ id: transaction_id, ...rest }, ctx.actor);
+      const txn = await permittedTransaction(transaction_id, ctx);
+      return updateTransaction({ id: txn._id.toString(), ...rest }, ctx.actor);
     },
   },
 
@@ -421,6 +451,7 @@ const TOOLS = [
     },
     handler: async (input, ctx) => {
       requireUser(ctx, "create_transaction");
+      requireWriteAccess(ctx);
       return createTransaction(
         {
           type: input.type,
@@ -438,6 +469,16 @@ const TOOLS = [
         ctx.actor,
       );
     },
+  },
+
+  {
+    definition: {
+      name: "list_sourcing",
+      description:
+        "What Agribridge is sourcing (buying) right now: open buy orders totalled per commodity, largest first. Use for 'what are you buying', 'what do you need', 'STOCK'. Quantities only — no prices or names.",
+      input_schema: { type: "object", properties: {} },
+    },
+    handler: (_input, ctx) => getSourcingDemand({}, ctx.actor),
   },
 
   {
@@ -558,6 +599,12 @@ export const openaiToolDeclarations = TOOLS.map((t) => ({
     parameters: t.definition.input_schema,
   },
 }));
+
+/** OpenAI-format tools this sender may use: no write tools for read-only senders. */
+export function openaiToolDeclarationsFor(user) {
+  if (canManageTransactions(user)) return openaiToolDeclarations;
+  return openaiToolDeclarations.filter((t) => !WRITE_TOOLS.has(t.function.name));
+}
 
 const handlerMap = Object.fromEntries(
   TOOLS.map((t) => [t.definition.name, t.handler]),

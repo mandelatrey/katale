@@ -97,10 +97,10 @@ describe("POST /api/whatsapp/webhook", () => {
     await User.create({ name: "Amina Farmer", phoneE164: "+256700000011", role: "farmer" });
     runAgentMock.mockRejectedValue(new Error("OpenRouter HTTP 500"));
 
-    const sent = await deliver("+256700000011", "help");
+    const sent = await deliver("+256700000011", "price of maize");
 
     expect(runAgentMock).toHaveBeenCalledTimes(1);
-    expect(sent.text).toMatch(/price/i); // the router's help text
+    expect(sent.text).toMatch(/No recent prices found for maize/); // the router's answer
   });
 
   it("doesn't blame the sender when the agent fails on a free-form question", async (ctx) => {
@@ -178,7 +178,7 @@ describe("POST /api/whatsapp/webhook", () => {
       // What a frozen Vercel function wakes up to: no live connection.
       await mongoose.disconnect();
       const started = Date.now();
-      const sent = await deliver("+256700000014", "Hey");
+      const sent = await deliver("+256700000014", "Anything new today?");
       // Before the fix: User.findOne waited 10 s on mongoose's buffer, threw,
       // and the sender got "Sorry, something went wrong on our end".
       expect(sent.text).toBe("Hello again.");
@@ -205,6 +205,19 @@ describe("POST /api/whatsapp/webhook", () => {
     expect(out).not.toContain(fakePassword);
     expect(describeDbError(new Error("querySrv ENOTFOUND _mongodb._tcp.cluster0.x.mongodb.net"))).toMatch(/could not be resolved/);
     expect(describeDbError(new Error("Server selection timed out after 15000 ms"))).toMatch(/Network Access/);
+  });
+
+  it("answers menu keywords and greetings with the fixed menu, without the AI", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    await User.create({ name: "Amina Farmer", phoneE164: "+256700000015", role: "farmer" });
+
+    const hi = await deliver("+256700000015", "Hey!");
+    expect(hi.text).toMatch(/^Hi Amina, I'm the Agribridge assistant/);
+    expect(hi.text).toMatch(/Where are beans cheapest/);
+
+    const stock = await deliver("+256700000015", "STOCK");
+    expect(stock.text).toBe("We're not buying anything right now. Reply *PRICE* for today's market prices.");
+    expect(runAgentMock).not.toHaveBeenCalled();
   });
 
   it("handles STOP with the router, never the agent", async (ctx) => {

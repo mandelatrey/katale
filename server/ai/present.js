@@ -221,6 +221,12 @@ const PRESENTERS = {
   list_nearby_markets: (r) => list(r, presentMarket, "No markets found in that radius."),
   get_market: (r) => clean(presentMarket(plain(r))),
 
+  list_sourcing: (r) =>
+    list(
+      r,
+      (x) => ({ commodity: x.label ?? x.commodity, quantity_wanted: fmtQuantity(x.quantity), open_orders: x.orders }),
+      "Nothing is being sourced right now.",
+    ),
   list_statements: (r) => list(r, presentStatement, "No statements yet."),
   list_reports: (r) =>
     list(
