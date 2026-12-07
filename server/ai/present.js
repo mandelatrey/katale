@@ -190,7 +190,7 @@ const PRESENTERS = {
         market: p.market,
         district: p.district,
         region: p.region,
-        price: fmtMoney(p.price, p.currency),
+        price: `${fmtMoney(p.price, p.currency)}/${p.unit ?? "kg"}`,
       }),
       "No prices recorded for that in the last 7 days.",
     ),
