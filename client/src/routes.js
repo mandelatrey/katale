@@ -4,6 +4,7 @@ export const ROUTES = {
   PAYMENTS:     '/payments',
   REPORTS:      '/reports',
   STATEMENTS:   '/statements',
+  NETWORKS:     '/farmer-networks',
   USERS:        '/users',
   ARCHITECTURE: '/architecture',
 };

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ROUTES } from '../routes';
-import { Factory, CreditCard, Receipt, FileText, Settings, Bell, LogOut, ChevronDown, ChevronRight } from './Icons';
+import { Factory, CreditCard, Receipt, FileText, Settings, Bell, LogOut, ChevronDown, ChevronRight, Network } from './Icons';
 import * as paymentsApi from '../api/payments.js';
 import IonIcon from './IonIcon';
 import {
@@ -28,6 +28,11 @@ const NAV_ITEMS = [
   { label: 'Payments',     icon: Receipt,          route: ROUTES.PAYMENTS },
   { label: 'Reports',      icon: FileText,         route: ROUTES.REPORTS },
   { label: 'Statements',   icon: FileText,         route: ROUTES.STATEMENTS },
+];
+
+// Team-only pages (admins and staff).
+const TEAM_NAV_ITEMS = [
+  { label: 'Farmer Networks', icon: Network,     route: ROUTES.NETWORKS },
 ];
 
 const ADMIN_NAV_ITEMS = [
@@ -119,7 +124,10 @@ export default function NavigationSidebar({ onNavigate, user, onLogout, onOpenAc
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
-              {user?.role === 'admin' && ADMIN_NAV_ITEMS.map((item) => (
+              {[
+                ...(user?.role === 'admin' || user?.role === 'staff' ? TEAM_NAV_ITEMS : []),
+                ...(user?.role === 'admin' ? ADMIN_NAV_ITEMS : []),
+              ].map((item) => (
                 <SidebarMenuItem key={item.label}>
                   <SidebarMenuButton
                     isActive={location.pathname === item.route}
