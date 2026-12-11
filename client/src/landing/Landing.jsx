@@ -19,6 +19,8 @@ import { CinematicLandscape } from './CinematicLandscape';
 import LandingWhatsApp from './LandingWhatsApp';
 import { SignInLink, WhatsAppLink } from './LandingLinks';
 import { useLandingMotion, useLandingMotionPreference } from './useLandingMotion';
+import '@fontsource-variable/inter-tight';
+import '@fontsource-variable/inter';
 import './landing.css';
 // The public home page: what signed-out visitors see at "/". It needs no
 // account or API. Ported from the agribridgedev repository's landing page;

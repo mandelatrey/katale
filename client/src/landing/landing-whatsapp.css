@@ -15,7 +15,8 @@
 }
 .lwh-heading h2 em {
   color: #526e48;
-  font-weight: 400;
+  font-style: normal;
+  font-weight: var(--lp-weight-display-light);
 }
 .lwh-heading > p {
   max-width: 355px;
@@ -78,7 +79,7 @@
   line-height: 1.5;
 }
 .lwh-steps button[aria-pressed="true"] .lwh-step-copy strong {
-  font-weight: 600;
+  font-weight: var(--lp-weight-strong);
 }
 .lwh-step-copy > span {
   max-width: 340px;
@@ -174,8 +175,8 @@
 }
 .lwh-whatsapp-brand strong {
   font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.5px;
+  font-weight: var(--lp-weight-strong);
+  letter-spacing: var(--lp-track-heading);
 }
 .lwh-whatsapp-brand > span {
   margin-left: auto;
@@ -232,7 +233,7 @@
   padding: 3px 6px;
   font-size: 8px;
   line-height: 1.5;
-  letter-spacing: 1px;
+  letter-spacing: 0.08em;
   color: #d6eee1;
 }
 .lwh-conversation {
@@ -305,7 +306,7 @@
   margin-bottom: 5px;
   color: #3b7655;
   font-size: 9px;
-  font-weight: 600;
+  font-weight: var(--lp-weight-strong);
 }
 .lwh-farmer {
   align-self: flex-end;
@@ -369,7 +370,7 @@
   margin-bottom: 12px;
   font-size: 10px;
   line-height: 1.5;
-  letter-spacing: 0.9px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #5f7352;
 }
@@ -383,7 +384,7 @@
 .lwh-card-title strong {
   font-size: 15px;
   line-height: 1.5;
-  font-weight: 600;
+  font-weight: var(--lp-weight-strong);
 }
 .lwh-location {
   display: flex;
@@ -405,7 +406,7 @@
 .lwh-profile-fields dd {
   margin: 2px 0 0;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--lp-weight-strong);
 }
 .lwh-card-footnote {
   border-top: 1px solid #dce3d1;
@@ -422,10 +423,11 @@
   margin-top: 12px;
 }
 .lwh-volume > strong {
+  font-family: var(--lp-font-display);
   font-size: 27px;
   line-height: 1.3;
-  font-weight: 400;
-  letter-spacing: -0.5px;
+  font-weight: var(--lp-weight-medium);
+  letter-spacing: var(--lp-track-heading);
 }
 .lwh-volume > strong > span,
 .lwh-volume > span {
@@ -447,7 +449,7 @@
 .lwh-briefing dd {
   margin: 0;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--lp-weight-strong);
   text-align: right;
 }
 .lwh-payment-events {
@@ -765,7 +767,7 @@
   background: transparent;
   color: #556a48;
   font-size: 16px;
-  font-weight: 600;
+  font-weight: var(--lp-weight-strong);
   cursor: pointer;
 }
 .lwh-audiences button[aria-selected="true"] {
