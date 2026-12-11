@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
 import { useAuth } from './hooks/useAuth';
 import AuthScreen from './components/AuthScreen';
 import FarmerPortal from './components/FarmerPortal';
@@ -6,6 +6,9 @@ import { SidebarProvider } from './components/ui/sidebar';
 import { TooltipProvider } from './components/ui/tooltip';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { ROUTES } from './routes';
+
+// The public home page, loaded only for signed-out visitors at "/".
+const Landing = lazy(() => import('./landing/Landing'));
 import Map from 'ol/Map';
 import View from 'ol/View';
 import TileLayer from 'ol/layer/Tile';
@@ -430,6 +433,14 @@ function App() {
     );
   }
 
+  // Signed-out visitors see the public home page at "/"; its sign-in
+  // buttons open /login. Any other path shows the login screen.
+  if (!user && location.pathname === '/') return (
+    <Suspense fallback={<div style={{ minHeight: '100vh', background: '#f7f8f3' }} />}>
+      <Landing />
+    </Suspense>
+  );
+
   if (!user) return (
     <AuthScreen
       onLogin={login}
@@ -438,6 +449,9 @@ function App() {
       onVerifyCheck={verifyCheck}
     />
   );
+
+  // Once signed in, /login has nothing to show: go to the app's home.
+  if (location.pathname === '/login') return <Navigate to="/" replace />;
 
   if (user.role === 'farmer') return <FarmerPortal user={user} onLogout={logout} />;
   if (user.role === 'coordinator') return <CoordinatorPortal user={user} onLogout={logout} />;

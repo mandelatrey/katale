@@ -103,6 +103,23 @@ TWILIO_AUTH_TOKEN=
 TWILIO_VERIFY_SERVICE_SID=
 ```
 
+The client reads its own settings from `client/.env` (on Vercel, from the
+project's environment variables). They are built into the public page, so
+never put a secret in a `VITE_` variable:
+
+```
+VITE_WHATSAPP_NUMBER=  # the bot's number, e.g. 256700000000; the home page's WhatsApp buttons open a chat with it
+```
+
+## Home page
+
+Signed-out visitors at `/` see the public home page (`client/src/landing/`,
+ported from the agribridgedev repository). Its Sign in and Buy produce
+buttons open the login at `/login`. Sell produce and the WhatsApp buttons
+open a chat with `VITE_WHATSAPP_NUMBER`; until that is set they jump to
+the WhatsApp section, which says "WhatsApp number coming soon". Signed-in users at `/`
+go straight to the app as before.
+
 `npm run dev` now starts four processes concurrently: the API server
 (`:3001`), the Vite client, the WhatsApp webhook (`:3002`), and an ngrok
 tunnel pointing at the webhook. The ngrok process prints the public

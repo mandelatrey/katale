@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { Link } from "react-router-dom";
 import PhoneInput from "./PhoneInput.jsx";
 
 const PHONE_RE = /^\+[1-9]\d{7,14}$/;
@@ -653,11 +654,13 @@ export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyC
           backgroundSize: "32px 32px", pointerEvents: "none",
         }} />
         <div className="auth-left-inner">
-          <img
-            src="/assets/agribridge-logo-white.svg"
-            alt="Agribridge"
-            className="auth-logo"
-          />
+          <Link to="/" aria-label="Agribridge home" style={{ display: "inline-block", alignSelf: "flex-start" }}>
+            <img
+              src="/assets/agribridge-logo-white.svg"
+              alt="Agribridge"
+              className="auth-logo"
+            />
+          </Link>
           <div className="auth-left-body">
             <div className="auth-headline">
               Agricultural intelligence<br />for Uganda's markets.
@@ -682,7 +685,7 @@ export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyC
       {/* ── Right panel — form ── */}
       <div className="auth-right">
         {/* Mobile-only logo — the left brand panel is hidden below 640px */}
-        <div className="auth-logo-mobile" role="img" aria-label="Agribridge" />
+        <Link to="/" className="auth-logo-mobile" aria-label="Agribridge home" />
         <div className="auth-form-card">
           {/* Tab toggle */}
           <div className="auth-tabs">
@@ -769,6 +772,7 @@ export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyC
       <style>{`
         .auth-root {
           display: flex;
+          width: 100%;
           min-height: 100vh;
           font-family: 'Geist', system-ui, sans-serif;
         }
