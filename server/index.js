@@ -22,10 +22,9 @@ const PORT = process.env.PORT || 3001;
 
 app.use(cors());
 app.use(express.json({ verify: (req, _res, buffer) => { req.rawBody = Buffer.from(buffer); } }));
-app.use(express.urlencoded({ extended: true })); // For Twilio form-encoded webhooks
 
 // WhatsApp webhooks must be acknowledged without waiting for the database.
-// Twilio reports a slow or failed fetch as error 11200 and retries the event.
+// Meta retries deliveries that are slow to be acknowledged.
 // The webhook connects itself, after the ack (see whatsapp/index.js).
 app.use("/api/whatsapp", whatsappRoutes);
 

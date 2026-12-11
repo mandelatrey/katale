@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Chat with the local WhatsApp webhook from the terminal.
 //
-// Posts inbound messages shaped like Meta Cloud API (or Twilio) webhooks
+// Posts inbound messages shaped like Meta Cloud API webhooks
 // to a locally running server. Start the server with WHATSAPP_DRY_RUN=1
 // and the reply comes back in the HTTP response and is printed here
 // instead of being sent to WhatsApp — no phone, tunnel or provider
@@ -18,13 +18,12 @@
 //   --from        Sender E.164 (default +256700000001). Must belong to a
 //                 User in the local database or you get the
 //                 "not registered" reply.
-//   --provider    meta | twilio (default meta)
 //   --url         Webhook URL (default http://localhost:3002/api/whatsapp/webhook;
 //                 use http://localhost:3001/... if you only run the API)
 
 import readline from "node:readline";
 
-const FLAGS = new Set(["from", "provider", "url"]);
+const FLAGS = new Set(["from", "url"]);
 const args = process.argv.slice(2);
 const flags = {};
 const words = [];
@@ -38,27 +37,10 @@ for (let i = 0; i < args.length; i++) {
 }
 
 const from = flags.from ?? "+256700000001";
-const provider = flags.provider ?? "meta";
 const url = flags.url ?? "http://localhost:3002/api/whatsapp/webhook";
-
-if (!["meta", "twilio"].includes(provider)) {
-  console.error(`[simulate] --provider must be meta or twilio, got ${provider}`);
-  process.exit(1);
-}
 
 let seq = 0;
 const messageId = () => `wamid.sim.${Date.now()}.${seq++}`;
-
-function twilioBody(fromE164, body) {
-  const params = new URLSearchParams({
-    From: `whatsapp:${fromE164}`,
-    To: "whatsapp:+14155238886",
-    Body: body,
-    NumMedia: "0",
-    MessageSid: messageId(),
-  });
-  return { body: params.toString(), contentType: "application/x-www-form-urlencoded" };
-}
 
 function metaBody(fromE164, body) {
   const payload = {
@@ -92,11 +74,11 @@ function metaBody(fromE164, body) {
 }
 
 async function send(text) {
-  const { body, contentType } = provider === "meta" ? metaBody(from, text) : twilioBody(from, text);
+  const { body, contentType } = metaBody(from, text);
   const started = Date.now();
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": contentType, "x-whatsapp-provider": provider },
+    headers: { "Content-Type": contentType },
     body,
   });
   const raw = await res.text();
@@ -111,7 +93,7 @@ async function send(text) {
   try {
     json = JSON.parse(raw);
   } catch {
-    // Not JSON: the server is not in dry-run mode and acked with TwiML.
+    // Not JSON: the server is not in dry-run mode and only acked.
   }
   if (json?.dryRun) {
     console.log(`\nAgribridge (${secs}s):\n${json.reply ?? "(no reply)"}\n`);
@@ -124,7 +106,7 @@ async function send(text) {
 }
 
 async function main() {
-  console.log(`[simulate] ${provider} messages from ${from} → ${url}`);
+  console.log(`[simulate] messages from ${from} → ${url}`);
 
   if (words.length) {
     await send(words.join(" "));

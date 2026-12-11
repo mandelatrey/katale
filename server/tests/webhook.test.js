@@ -16,13 +16,13 @@ const waitUntilMock = vi.fn();
 vi.mock("@vercel/functions", () => ({ waitUntil: waitUntilMock }));
 
 const sendOutbound = vi.fn(async () => ({ id: "wamid.out.test" }));
-vi.mock("../whatsapp/providers/index.js", () => ({
-  providerFromRequest: () => ({
+vi.mock("../whatsapp/providers/meta.js", () => ({
+  metaProvider: {
     name: "meta",
     verifyRequest: () => true,
     parseInbound: async (req) => req.body.message ?? null,
     sendOutbound,
-  }),
+  },
 }));
 
 const runAgentMock = vi.fn();

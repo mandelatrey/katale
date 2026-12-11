@@ -83,64 +83,53 @@ WHATSAPP_WEBHOOK_PORT=3002
 NGROK_AUTHTOKEN=       # optional; leave blank to skip the tunnel
 NGROK_DOMAIN=          # optional; paid plans only
 
-# Twilio WhatsApp sandbox
+# WhatsApp (Meta Cloud API)
+META_VERIFY_TOKEN=     # any random string; also typed into the Meta webhook settings
+META_ACCESS_TOKEN=     # permanent System User token, not the 24-hour one
+META_PHONE_NUMBER_ID=  # WhatsApp → API Setup → Phone number ID
+META_APP_SECRET=       # App settings → Basic → App secret
+META_GRAPH_VERSION=    # optional; current Graph API version
+
+# WhatsApp AI agent
+OPENROUTER_API_KEY=
+OPENROUTER_MODEL=            # optional; default deepseek/deepseek-chat
+OPENROUTER_FALLBACK_MODELS=  # optional; comma-separated
+
+# Phone-code login (Twilio Verify; paused, see server/routes/auth.js)
 TWILIO_ACCOUNT_SID=
 TWILIO_AUTH_TOKEN=
-TWILIO_WHATSAPP_FROM=
-
-# Meta Cloud API
-META_VERIFY_TOKEN=
-META_ACCESS_TOKEN=
-META_PHONE_NUMBER_ID=
-META_APP_SECRET=
+TWILIO_VERIFY_SERVICE_SID=
 ```
 
 `npm run dev` now starts four processes concurrently: the API server
 (`:3001`), the Vite client, the WhatsApp webhook (`:3002`), and an ngrok
 tunnel pointing at the webhook. The ngrok process prints the public
-webhook URL at startup — copy it into the Twilio sandbox or Meta Cloud
-API console. Without `NGROK_AUTHTOKEN` the tunnel is skipped and the
+webhook URL at startup — copy it into the Meta app's webhook
+settings. Without `NGROK_AUTHTOKEN` the tunnel is skipped and the
 other three processes run as before. Use `npm run dev:api-only` to run
 just the API + client without the WhatsApp stack.
 
-## WhatsApp integration — prep status
+## WhatsApp integration
 
-Work-in-progress scaffolding to let brokers and farmers hit the same
-API from WhatsApp (Twilio sandbox → Meta Cloud API). **Nothing is live
-yet** — there are no outbound messages and no provider credentials in
-the tree.
+Brokers and farmers reach the same services over WhatsApp through Meta's
+WhatsApp Cloud API. The webhook lives in `server/whatsapp/` and is mounted
+at `/api/whatsapp`:
 
-What's in place:
+- `GET  /api/whatsapp/webhook`: Meta's verification handshake (`META_VERIFY_TOKEN`).
+- `POST /api/whatsapp/webhook`: inbound messages and delivery statuses,
+  signed with `META_APP_SECRET` (checked in production).
+- `GET  /api/whatsapp/health`: whether the database and AI are reachable.
 
-- **Service layer** (`server/services/*`): per-domain modules, Zod-validated
-  at the boundary, take an explicit `actor = { userId, source }`. The
-  same functions are used by REST routes today and will be called by
-  the webhook tomorrow.
-- **User model** (`server/models/User.js`): `phoneE164` keyed identity.
-  Run `npm run migrate:users` (or `RUN_DEV_SEED=1 npm run migrate:users`
-  for three demo users). See `docs/auth-model.md` for the per-table
-  access matrix.
-- **Webhook scaffold** (`server/whatsapp/`): Express router mounted at
-  `/api/whatsapp`. Provider/intent/router/formatter/session stubs are
-  wired together — every handler returns `not_implemented` until the
-  Twilio and Meta adapters land. See `server/whatsapp/README.md`.
-- **Tests** (`npm test` in `server/`): Vitest + mongodb-memory-server.
-  Pure-unit tests (validation, route adapter, provider selector,
-  formatter, session store) run without a DB; service tests spin up an
-  ephemeral Mongo. Tests skip gracefully when the Mongo binary isn't
-  available locally.
-- **Simulator**: `npm run whatsapp:simulate -- "hi" --provider twilio`
-  posts a fake inbound to the local webhook (expects `dev:webhook` on
-  :3002).
+Only numbers that belong to a User (`phoneE164`) get answers. HELP, MENU,
+STOCK and greetings get fixed replies; anything else goes to the
+OpenRouter tool-using agent (`server/ai/openrouter-agent.js`), with the
+keyword router as fallback.
 
-What's still to do before production WhatsApp traffic:
+Replies only go out within 24 hours of the user's last message. Messages
+we start ourselves (digests, alerts) would need approved Meta templates
+and aren't built yet.
 
-1. Implement `server/whatsapp/providers/{twilio,meta}.js` (parseInbound,
-   sendOutbound, Meta verification).
-2. Fill `server/whatsapp/intents/parse.js` and the `switch` in
-   `server/whatsapp/router.js` — start with the top intents listed in
-   `server/whatsapp/README.md`.
-3. Replace the in-memory session store with a Mongoose-backed store
-   (TTL ~30 min).
-4. Enforce ownership rules in the service layer per
-   `docs/auth-model.md` and add a signup flow for unknown numbers.
+**Local testing:** start the server with `WHATSAPP_DRY_RUN=1`, then run
+`npm run whatsapp:simulate -- --from +256700000001` in `server/` to chat
+with the bot from the terminal. Replies come back in the HTTP response
+instead of going to WhatsApp.

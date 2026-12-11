@@ -6,7 +6,7 @@ import User from "../models/User.js";
 import { route } from "./router.js";
 import { getSessionStore } from "./sessions.js";
 import { formatReply } from "./formatter.js";
-import { providerFromRequest } from "./providers/index.js";
+import { metaProvider as provider } from "./providers/meta.js";
 import { claimInboundMessage } from "./idempotency.js";
 import { describeWebhookBody, maskPhone } from "./log.js";
 import { runAgent } from "../ai/index.js";
@@ -35,7 +35,7 @@ const MENU_COMMAND = /^(help|menu|stock|hi|hello|hey|hallo|habari)[\s.!?]*$/i;
 /**
  * Local testing without a phone: WHATSAPP_DRY_RUN=1 builds the reply while
  * the request waits and returns it as JSON instead of sending it through
- * Meta or Twilio. Never in production, and never for requests that came
+ * Meta. Never in production, and never for requests that came
  * through a tunnel or proxy (they carry x-forwarded-for) — the reply holds
  * account data, so only a client on this machine may read it.
  */
@@ -47,8 +47,9 @@ export function dryRunAllowed(req) {
   );
 }
 
-function sendEmptyTwiml(res) {
-  res.type("text/xml").status(200).send("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>");
+// Meta only needs a 200; anything else makes it retry the delivery.
+function ack(res) {
+  res.sendStatus(200);
 }
 
 /** Whether registered senders get the AI agent, and if not, why not. */
@@ -97,11 +98,9 @@ router.get("/webhook", (req, res) => {
 });
 
 router.post("/webhook", async (req, res) => {
-  let provider;
   let message;
 
   try {
-    provider = providerFromRequest(req);
     console.log(`[whatsapp] webhook POST (${provider.name}): ${describeWebhookBody(req.body)}`);
     if (!provider.verifyRequest(req)) {
       console.warn(`[whatsapp] rejected ${provider.name} webhook with 403: signature check failed`);
@@ -110,10 +109,10 @@ router.post("/webhook", async (req, res) => {
     message = await provider.parseInbound(req);
   } catch (err) {
     console.error("[whatsapp] parseInbound failed:", err);
-    return sendEmptyTwiml(res);
+    return ack(res);
   }
 
-  if (!message) return sendEmptyTwiml(res);
+  if (!message) return ack(res);
 
   console.log(
     `[whatsapp] inbound ${message.messageId} from ${maskPhone(message.fromPhoneE164)}` +
@@ -132,9 +131,9 @@ router.post("/webhook", async (req, res) => {
   }
 
   // Acknowledge the provider before database, AI, or outbound API work.
-  // Twilio treats a slow webhook as error 11200 and Meta retries slow
-  // deliveries, so the reply is produced after the response is sent.
-  sendEmptyTwiml(res);
+  // Meta retries slow deliveries, so the reply is produced after the
+  // response is sent.
+  ack(res);
 
   // On Vercel the function can be frozen once the response ends, which
   // would drop the reply mid-flight. waitUntil keeps it alive until the
@@ -241,11 +240,5 @@ async function routerReply(ctx, { aiFailed = false } = {}) {
     aiFailed && actionResult.kind === "unknown" ? { ...actionResult, kind: "ai_unavailable" } : actionResult;
   return { reply: formatReply(result), nextSession: actionResult.nextSession };
 }
-
-router.post("/status", (req, res) => {
-  const { MessageSid, MessageStatus, ErrorCode } = req.body ?? {};
-  console.log("[twilio] status:", MessageSid, MessageStatus, ErrorCode ?? "");
-  res.status(200).end();
-});
 
 export default router;
