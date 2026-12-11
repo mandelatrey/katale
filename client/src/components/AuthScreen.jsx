@@ -778,15 +778,17 @@ export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyC
         }
 
         /* ── Left panel ── */
+        /* The brand panel grows with the window (about 45% of it) so the
+           page fills wide screens instead of leaving a narrow strip of green
+           and a large empty area around the form. */
         .auth-left {
-          width: 38%;
-          max-width: 480px;
+          width: 45%;
           min-width: 280px;
           flex-shrink: 0;
           background: #0d3b1a;
           display: flex;
           flex-direction: column;
-          padding: 48px 44px;
+          padding: clamp(40px, 4.5vw, 88px) clamp(36px, 4.5vw, 96px);
           position: relative;
           overflow: hidden;
         }
@@ -798,32 +800,32 @@ export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyC
           flex-direction: column;
         }
         .auth-logo {
-          height: 28px;
+          height: clamp(28px, 2.2vw, 40px);
           width: auto;
           object-fit: contain;
           object-position: left;
           filter: brightness(0) invert(1) opacity(0.85);
-          margin-bottom: 52px;
+          margin-bottom: clamp(52px, 7vh, 96px);
         }
-        .auth-left-body { flex: 1; }
+        .auth-left-body { flex: 1; max-width: 560px; }
         .auth-headline {
-          font-size: clamp(18px, 2vw, 24px);
+          font-size: clamp(24px, 2.6vw, 46px);
           font-weight: 700;
           color: #fff;
-          line-height: 1.35;
-          margin-bottom: 14px;
-          letter-spacing: -0.3px;
+          line-height: 1.2;
+          margin-bottom: clamp(14px, 1.4vw, 24px);
+          letter-spacing: -0.02em;
         }
         .auth-tagline {
-          font-size: 13px;
-          color: rgba(255,255,255,0.5);
+          font-size: clamp(14px, 1vw, 18px);
+          color: rgba(255,255,255,0.6);
           line-height: 1.65;
           margin: 0;
         }
         .auth-features {
           display: flex;
           flex-direction: column;
-          gap: 10px;
+          gap: clamp(10px, 0.9vw, 16px);
           margin-top: auto;
           padding-top: 40px;
         }
@@ -838,7 +840,7 @@ export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyC
           background: #4ec96b;
           flex-shrink: 0;
         }
-        .auth-feature-text { font-size: 12px; color: rgba(255,255,255,0.55); }
+        .auth-feature-text { font-size: clamp(12px, 0.85vw, 15px); color: rgba(255,255,255,0.6); }
         .auth-feature-label { color: rgba(255,255,255,0.85); font-weight: 500; }
 
         /* ── Right panel ── */
@@ -848,12 +850,12 @@ export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyC
           display: flex;
           align-items: center;
           justify-content: center;
-          padding: 40px 24px;
+          padding: 40px clamp(24px, 4vw, 80px);
           min-height: 100vh;
         }
         .auth-form-card {
           width: 100%;
-          max-width: 420px;
+          max-width: clamp(400px, 28vw, 480px);
         }
 
         /* Tab toggle */
