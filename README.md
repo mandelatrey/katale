@@ -94,6 +94,8 @@ META_GRAPH_VERSION=    # optional; current Graph API version
 OPENROUTER_API_KEY=
 OPENROUTER_MODEL=            # optional; default deepseek/deepseek-chat
 OPENROUTER_FALLBACK_MODELS=  # optional; comma-separated
+WHATSAPP_AI_DAILY_LIMIT=     # optional; AI answers per user per day, default 20, 0 = no cap (admins never capped)
+WHATSAPP_SELF_SIGNUP=        # optional; 0 turns off sign-up on WhatsApp
 
 # Phone-code login (Twilio Verify; paused, see server/routes/auth.js)
 TWILIO_ACCOUNT_SID=
@@ -120,10 +122,24 @@ at `/api/whatsapp`:
   signed with `META_APP_SECRET` (checked in production).
 - `GET  /api/whatsapp/health`: whether the database and AI are reachable.
 
-Only numbers that belong to a User (`phoneE164`) get answers. HELP, MENU,
-STOCK and greetings get fixed replies; anything else goes to the
-OpenRouter tool-using agent (`server/ai/openrouter-agent.js`), with the
-keyword router as fallback.
+**Joining:** a number that doesn't belong to a User is asked three
+questions (name, district, and whether they want price updates and alerts)
+and then gets a farmer account (`server/whatsapp/signup.js`). No AI runs
+during sign-up. The account is marked `signupChannel: "whatsapp"` and
+`phoneVerified: true`, and the consent wording they answered is stored.
+If a farmer network already lists the number, the welcome names it.
+Other roles are still created by the team.
+
+**Answering:** HELP, MENU, STOCK and greetings get fixed replies; anything
+else goes to the OpenRouter tool-using agent
+(`server/ai/openrouter-agent.js`), with the keyword router as fallback.
+Everyone but admins gets 20 AI answers a day (`server/whatsapp/quota.js`,
+Uganda time); past that, keyword commands such as PRICE and STOCK still
+work.
+
+**Blocking:** admins can block a user on the Users page. The bot then
+ignores that number and the user can't log in. STOP only pauses messages,
+and the user can undo it with START.
 
 Replies only go out within 24 hours of the user's last message. Messages
 we start ourselves (digests, alerts) would need approved Meta templates

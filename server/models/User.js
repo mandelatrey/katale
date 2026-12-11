@@ -30,10 +30,18 @@ const userSchema = new mongoose.Schema(
     // Hashed password — required for admin/staff/broker (they log in on the
     // web dashboard with password). Farmers authenticate via WhatsApp OTP.
     passwordHash: { type: String, select: false },
-    // Set to true once the phone number has been verified via Twilio Verify OTP.
+    // True once the person has shown they own this number: a login code, or
+    // signing up from that number on WhatsApp (Meta confirms the sender).
     // Existing admins are backfilled to true; everyone else must verify before login.
     phoneVerified: { type: Boolean, default: false },
+    // active=false pauses messages (WhatsApp STOP) and website login.
     active: { type: Boolean, default: true },
+    // Set by the team to shut someone out: the WhatsApp bot ignores them and
+    // they can't log in. Unlike STOP, the user can't undo it.
+    blocked: { type: Boolean, default: false },
+    // How the account was created: by the team, by the person on WhatsApp,
+    // or on the website's sign-up form.
+    signupChannel: { type: String, enum: ["team", "whatsapp", "web"], default: "team" },
     // Free-text location (e.g. "Kalerwe, Kampala"). Optional — often supplied
     // for the first time when a team member records a transaction against an
     // external buyer or seller who isn't yet in the system.

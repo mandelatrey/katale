@@ -36,12 +36,16 @@ const dashedButton = {
   cursor: 'pointer', fontFamily: 'inherit',
 };
 
-// Shown next to a person whose phone number belongs to a Farmer Coordinator
-// account, meaning they can sign in and manage this network.
-export function LinkedBadge({ style }) {
+// Shown next to a person whose phone number belongs to an Agribridge account:
+// a Farmer Coordinator (can sign in and manage this network) or a farmer
+// (uses the WhatsApp bot, often after signing up there themselves).
+export function LinkedBadge({ role = 'coordinator', style }) {
+  const title = role === 'farmer'
+    ? 'Farmer: has an Agribridge account with this phone number, so they can use the WhatsApp bot'
+    : 'Farmer Coordinator: has an Agribridge account linked by phone number';
   return (
     <span
-      title="Farmer Coordinator: has an Agribridge account linked by phone number"
+      title={title}
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 3, verticalAlign: 'middle',
         fontSize: 9, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase',
@@ -49,7 +53,7 @@ export function LinkedBadge({ style }) {
         ...style,
       }}
     >
-      <Link size={10} /> Linked
+      <Link size={10} /> {role === 'farmer' ? 'On Agribridge' : 'Linked'}
     </span>
   );
 }
@@ -224,7 +228,7 @@ function MemberItem({ member, networkId, onChanged, isSelf = false }) {
           <div style={{ fontSize: 12, fontWeight: 600, color: '#111827' }}>
             {member.name}
             {isSelf && <span style={{ fontWeight: 400, color: '#6b7280' }}> (you)</span>}
-            {member.linkedUser && <LinkedBadge style={{ marginLeft: 6 }} />}
+            {member.linkedUser && <LinkedBadge role={member.linkedUser.role} style={{ marginLeft: 6 }} />}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 12px', marginTop: 2, fontSize: 11, color: '#6b7280' }}>
             {member.phoneE164 ? (

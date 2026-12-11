@@ -9,6 +9,7 @@ import express from "express";
 import request from "supertest";
 import mongoose from "mongoose";
 import User from "../models/User.js";
+import FarmerNetwork from "../models/FarmerNetwork.js";
 import { describeDbError } from "../lib/db.js";
 import { hasMongo } from "./setup.js";
 
@@ -56,6 +57,8 @@ describe("POST /api/whatsapp/webhook", () => {
     runAgentMock.mockReset();
     process.env.OPENROUTER_API_KEY = "test-key";
     delete process.env.WHATSAPP_AI_MIDDLEWARE;
+    delete process.env.WHATSAPP_SELF_SIGNUP;
+    delete process.env.WHATSAPP_AI_DAILY_LIMIT;
   });
 
   it("acks first and hands the reply work to waitUntil", async (ctx) => {
@@ -72,11 +75,145 @@ describe("POST /api/whatsapp/webhook", () => {
     expect(waitUntilMock).not.toHaveBeenCalled();
   });
 
-  it("turns away numbers that are not app users, without calling the AI", async (ctx) => {
+  it("turns away unknown numbers when self sign-up is off, without calling the AI", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
+    process.env.WHATSAPP_SELF_SIGNUP = "0";
     const sent = await deliver("+256700000099", "price of rice");
     expect(sent.text).toBe(NOT_REGISTERED_REPLY);
     expect(runAgentMock).not.toHaveBeenCalled();
+  });
+
+  describe("self sign-up", () => {
+    it("signs up an unknown number as a farmer over three questions, without the AI", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      const phone = "+256700000090";
+
+      const welcome = await deliver(phone, "price of rice");
+      expect(welcome.text).toMatch(/Welcome to \*Agribridge\*/);
+      expect(welcome.text).toMatch(/what's your name/);
+      expect(await User.findOne({ phoneE164: phone })).toBeNull();
+
+      const district = await deliver(phone, "my name is sarah nakato");
+      expect(district.text).toMatch(/Thanks, \*Sarah\*. Which district/);
+
+      const consent = await deliver(phone, "Masaka");
+      expect(consent.text).toMatch(/Reply \*YES\* or \*NO\*/);
+
+      const done = await deliver(phone, "Yes");
+      expect(done.text).toMatch(/^You're set up, \*Sarah\*\./);
+      expect(done.text).toMatch(/We'll send you price updates/);
+
+      const user = await User.findOne({ phoneE164: phone });
+      expect(user).toMatchObject({
+        name: "Sarah Nakato",
+        role: "farmer",
+        location: "Masaka",
+        phoneVerified: true,
+        signupChannel: "whatsapp",
+        active: true,
+        blocked: false,
+      });
+      expect(user.messagingConsent.optedIn).toBe(true);
+      expect(user.messagingConsent.copy).toMatch(/price updates and market alerts/);
+      expect(runAgentMock).not.toHaveBeenCalled();
+
+      // From now on they are a registered user.
+      runAgentMock.mockResolvedValue({ reply: "Rice is UGX 4,500/kg.", nextSession: { state: "ai", data: {}, history: [] } });
+      expect((await deliver(phone, "price of rice")).text).toBe("Rice is UGX 4,500/kg.");
+    });
+
+    it("re-asks when an answer isn't usable, and records NO as no consent", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      const phone = "+256700000091";
+      await deliver(phone, "hi");
+      expect((await deliver(phone, "hello")).text).toMatch(/send just your name/);
+      expect((await deliver(phone, "[image]")).text).toMatch(/send just your name/);
+      await deliver(phone, "Okello John");
+      expect((await deliver(phone, "help")).text).toMatch(/type the name of your district/);
+      await deliver(phone, "Gulu district");
+      expect((await deliver(phone, "maybe")).text).toMatch(/Please reply \*YES\*/);
+      const done = await deliver(phone, "no");
+      expect(done.text).toMatch(/We won't send you updates/);
+
+      const user = await User.findOne({ phoneE164: phone });
+      expect(user.name).toBe("Okello John");
+      expect(user.location).toBe("Gulu");
+      expect(user.messagingConsent.optedIn).toBe(false);
+    });
+
+    it("stops part-way on STOP and creates no account", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      const phone = "+256700000092";
+      await deliver(phone, "hi");
+      await deliver(phone, "Amina");
+      const stopped = await deliver(phone, "STOP");
+      expect(stopped.text).toMatch(/we won't message you/);
+      expect(await User.findOne({ phoneE164: phone })).toBeNull();
+      // A later message starts again from the welcome.
+      expect((await deliver(phone, "hi")).text).toMatch(/Welcome to \*Agribridge\*/);
+    });
+
+    it("names the farmer networks that already list the number", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      const phone = "+256700000093";
+      await FarmerNetwork.create({
+        name: "Kyotera Coffee Growers",
+        location: "Kyotera",
+        contact: { name: "Chair", phoneE164: "+256700000094" },
+        members: [{ name: "Grace", phoneE164: phone }],
+      });
+      await deliver(phone, "hi");
+      await deliver(phone, "Grace Atim");
+      await deliver(phone, "Kyotera");
+      const done = await deliver(phone, "yes");
+      expect(done.text).toMatch(/You're listed with \*Kyotera Coffee Growers\*\./);
+    });
+  });
+
+  it("ignores blocked users completely", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    await User.create({ name: "Spammer", phoneE164: "+256700000095", role: "farmer", blocked: true });
+    sendOutbound.mockClear();
+    await deliver("+256700000095", "price of rice");
+    expect(sendOutbound).not.toHaveBeenCalled();
+    expect(runAgentMock).not.toHaveBeenCalled();
+  });
+
+  describe("daily AI limit", () => {
+    beforeEach(() => {
+      process.env.WHATSAPP_AI_DAILY_LIMIT = "2";
+      runAgentMock.mockResolvedValue({ reply: "AI answer", nextSession: { state: "ai", data: {}, history: [] } });
+    });
+
+    it("stops AI answers after the limit but keeps keyword commands working", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      await User.create({ name: "Amina Farmer", phoneE164: "+256700000096", role: "farmer" });
+
+      expect((await deliver("+256700000096", "where is maize cheapest?")).text).toBe("AI answer");
+      expect((await deliver("+256700000096", "and beans?")).text).toBe("AI answer");
+      const limited = await deliver("+256700000096", "what about rice?");
+      expect(limited.text).toMatch(/You've asked 2 questions today/);
+      expect(runAgentMock).toHaveBeenCalledTimes(2);
+
+      // Keyword commands still answer.
+      expect((await deliver("+256700000096", "STOCK")).text).toMatch(/not buying anything/);
+      expect((await deliver("+256700000096", "price of maize")).text).toMatch(/No recent prices found for maize/);
+      expect(runAgentMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("applies to staff, but not to admins", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      await User.create({ name: "Sam Staff", phoneE164: "+256700000097", role: "staff" });
+      await User.create({ name: "Ada Admin", phoneE164: "+256700000098", role: "admin" });
+      for (let i = 0; i < 3; i++) await deliver("+256700000097", `question ${i}`);
+      expect(runAgentMock).toHaveBeenCalledTimes(2);
+
+      runAgentMock.mockClear();
+      for (let i = 0; i < 4; i++) {
+        expect((await deliver("+256700000098", `question ${i}`)).text).toBe("AI answer");
+      }
+      expect(runAgentMock).toHaveBeenCalledTimes(4);
+    });
   });
 
   it("answers registered users with the AI agent", async (ctx) => {
@@ -144,7 +281,7 @@ describe("POST /api/whatsapp/webhook", () => {
       if (!hasMongo()) return ctx.skip();
       waitUntilMock.mockClear();
       const res = await post();
-      expect(res.body).toEqual({ dryRun: true, reply: NOT_REGISTERED_REPLY });
+      expect(res.body).toEqual({ dryRun: true, reply: expect.stringMatching(/^Welcome to \*Agribridge\*/) });
       expect(sendOutbound).not.toHaveBeenCalled();
       expect(waitUntilMock).not.toHaveBeenCalled();
     });

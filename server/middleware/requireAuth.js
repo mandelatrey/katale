@@ -12,7 +12,7 @@ export async function requireAuth(req, res, next) {
   try {
     const payload = verifyToken(token);
     const user = await User.findById(payload.userId).lean();
-    if (!user || !user.active) {
+    if (!user || !user.active || user.blocked) {
       return res.status(401).json(
         { error: "User not found or inactive" }
       );

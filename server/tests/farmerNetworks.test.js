@@ -332,12 +332,14 @@ describe("farmer coordinators", () => {
     return { app, auth, coordinator, asMember, asContact, other };
   }
 
-  it("marks coordinator accounts as linked, but not other roles or inactive accounts", async (ctx) => {
+  it("marks coordinator and farmer accounts as linked, but not other roles or inactive accounts", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
     await User.create([
       { name: "Coord A", phoneE164: "+256701555001", role: "coordinator" },
       { name: "Plain farmer", phoneE164: "+256701555002", role: "farmer" },
       { name: "Old coord", phoneE164: "+256701555003", role: "coordinator", active: false },
+      { name: "Broker B", phoneE164: "+256701555004", role: "broker" },
+      { name: "Blocked farmer", phoneE164: "+256701555005", role: "farmer", blocked: true },
     ]);
     await createFarmerNetwork(
       baseNetwork({
@@ -346,13 +348,15 @@ describe("farmer coordinators", () => {
           { name: "Coord A", phoneE164: "+256701555001" },
           { name: "Plain farmer", phoneE164: "+256701555002" },
           { name: "Old coord", phoneE164: "+256701555003" },
+          { name: "Broker B", phoneE164: "+256701555004" },
+          { name: "Blocked farmer", phoneE164: "+256701555005" },
           { name: "No phone" },
         ],
       }),
     );
     const [net] = await listFarmerNetworks({});
-    expect(net.contact.linkedUser.name).toBe("Coord A");
-    expect(net.members.map((m) => m.linkedUser?.name ?? null)).toEqual(["Coord A", null, null, null]);
+    expect(net.contact.linkedUser).toMatchObject({ name: "Coord A", role: "coordinator" });
+    expect(net.members.map((m) => m.linkedUser?.role ?? null)).toEqual(["coordinator", "farmer", null, null, null, null]);
     expect(net.coordinators.map((c) => c.name)).toEqual(["Coord A"]);
   });
 

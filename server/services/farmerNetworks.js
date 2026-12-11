@@ -48,8 +48,9 @@ function assertTeam(actor, action) {
   }
 }
 
-// Mark the contact person and farmers whose phone belongs to an active farmer
-// coordinator account as linked, and list the network's coordinators.
+// Mark the contact person and farmers whose phone belongs to an active
+// Agribridge account (a farmer coordinator, or a farmer who joined), and list
+// the network's coordinators. linkedUser.role tells the two apart.
 async function annotateLinks(networks) {
   const list = Array.isArray(networks) ? networks : [networks];
   const phones = new Set();
@@ -57,29 +58,51 @@ async function annotateLinks(networks) {
     if (n?.contact?.phoneE164) phones.add(n.contact.phoneE164);
     for (const m of n?.members || []) if (m.phoneE164) phones.add(m.phoneE164);
   }
-  const coordinators = phones.size
+  const accounts = phones.size
     ? await User.find(
-        { role: "coordinator", active: true, phoneE164: { $in: [...phones] } },
-        "name phoneE164",
+        {
+          role: { $in: ["coordinator", "farmer"] },
+          active: true,
+          blocked: { $ne: true },
+          phoneE164: { $in: [...phones] },
+        },
+        "name phoneE164 role",
       ).lean()
     : [];
   const byPhone = new Map(
-    coordinators.map((u) => [u.phoneE164, { _id: u._id, name: u.name }]),
+    accounts.map((u) => [u.phoneE164, { _id: u._id, name: u.name, role: u.role }]),
   );
 
   for (const n of list) {
     if (!n) continue;
-    const linked = new Map();
+    const coordinators = new Map();
     const link = (phone) => {
       const user = phone && byPhone.get(phone);
-      if (user) linked.set(String(user._id), user);
+      if (user?.role === "coordinator") {
+        coordinators.set(String(user._id), { _id: user._id, name: user.name });
+      }
       return user || undefined;
     };
     if (n.contact) n.contact.linkedUser = link(n.contact.phoneE164);
     n.members = (n.members || []).map((m) => ({ ...m, linkedUser: link(m.phoneE164) }));
-    n.coordinators = [...linked.values()];
+    n.coordinators = [...coordinators.values()];
   }
   return networks;
+}
+
+/**
+ * Networks that list this phone number as a farmer or as the contact person.
+ * Used to greet people who join on WhatsApp with the groups they belong to.
+ * @returns {Promise<{ _id: any, name: string }[]>}
+ */
+export async function networksForPhone(phoneE164) {
+  if (!phoneE164) return [];
+  return FarmerNetwork.find(
+    { $or: [{ "members.phoneE164": phoneE164 }, { "contact.phoneE164": phoneE164 }] },
+    "name",
+  )
+    .sort({ name: 1 })
+    .lean();
 }
 
 const withAddedBy = (member, actor) => ({

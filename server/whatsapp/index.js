@@ -10,6 +10,9 @@ import { metaProvider as provider } from "./providers/meta.js";
 import { claimInboundMessage } from "./idempotency.js";
 import { describeWebhookBody, maskPhone } from "./log.js";
 import { runAgent } from "../ai/index.js";
+import { handleSignup, selfSignupEnabled } from "./signup.js";
+import { aiDailyLimit, claimAiMessage } from "./quota.js";
+import * as t from "./templates.js";
 import { ensureDb, dbStatus, describeDbError } from "../lib/db.js";
 
 const FALLBACK_REPLY =
@@ -18,7 +21,8 @@ const FALLBACK_REPLY =
 export const DB_UNAVAILABLE_REPLY =
   "Sorry, I can't reach our records right now. Please try again in a few minutes.";
 
-// Only numbers that belong to a User in the app may use the bot.
+// Unknown numbers sign themselves up (see signup.js). This reply is only
+// used when WHATSAPP_SELF_SIGNUP=0 turns that off.
 export const NOT_REGISTERED_REPLY =
   "This number isn't registered with Agribridge, so I can't help with that here. " +
   "Please ask the Agribridge team to add you as a user.";
@@ -62,6 +66,8 @@ export function aiStatus() {
   }
   return {
     enabled: true,
+    dailyLimit: aiDailyLimit() || null,
+    selfSignup: selfSignupEnabled(),
     model: process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat",
     fallbackModels: (process.env.OPENROUTER_FALLBACK_MODELS || "")
       .split(",")
@@ -176,10 +182,17 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
 
   try {
     const user = await User.findOne({ phoneE164: message.fromPhoneE164 });
-    if (!user) {
-      // No database reads, no AI call, no session for unknown numbers.
+    if (!user && selfSignupEnabled()) {
+      // Unknown number: the sign-up questions. No AI, no account data.
+      const session = await getSessionStore().load(message.fromPhoneE164);
+      ({ reply, nextSession } = await handleSignup({ message, session }));
+    } else if (!user) {
       console.log(`[whatsapp] unregistered sender ${maskPhone(message.fromPhoneE164)}, sent registration notice`);
       reply = NOT_REGISTERED_REPLY;
+    } else if (user.blocked) {
+      // Blocked by the team: no reply at all, so nothing is spent on them.
+      console.log(`[whatsapp] ignored ${message.messageId} from blocked user ${maskPhone(message.fromPhoneE164)}`);
+      return;
     } else {
       const session = await getSessionStore().load(message.fromPhoneE164);
       const actor = { userId: user._id.toString(), role: user.role, source: "whatsapp" };
@@ -223,6 +236,14 @@ async function buildReply(ctx) {
     return routerReply(ctx);
   }
 
+  const quota = await claimAiMessage(ctx.user);
+  if (!quota.allowed) {
+    console.log(
+      `[whatsapp] ${maskPhone(ctx.message.fromPhoneE164)} is over the daily AI limit (${quota.used}/${quota.limit}); keyword router only`,
+    );
+    return overLimitReply(ctx, quota.limit);
+  }
+
   try {
     return await runAgent(ctx);
   } catch (err) {
@@ -230,6 +251,14 @@ async function buildReply(ctx) {
     // The agent's session only holds chat history; start the router fresh.
     return routerReply({ ...ctx, session: null }, { aiFailed: true });
   }
+}
+
+// Over the daily AI limit: keyword commands (PRICE, STOCK, "maize prices",
+// ...) still work; anything that needs the AI gets the limit notice.
+async function overLimitReply(ctx, limit) {
+  const result = await route(ctx);
+  const reply = result.kind === "unknown" ? t.aiLimitReached({ limit }) : formatReply(result);
+  return { reply, nextSession: result.nextSession };
 }
 
 async function routerReply(ctx, { aiFailed = false } = {}) {
