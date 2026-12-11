@@ -1,34 +1,25 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { landingStory as scenes } from './story';
-/** Scroll controls the dissolve; only decoded, available frames are displayed. */
-export function CinematicLandscape({ paused, story, onSceneChange }) {
+
+/**
+ * The hero's photo carousel. Page scrolling is never captured: visitors move
+ * between scenes with the previous/next buttons, the scene markers, the arrow
+ * keys (while a carousel control has focus) or a sideways swipe on the photo.
+ * Each photo is only shown once it has decoded, so a slow connection never
+ * flashes an empty frame.
+ */
+export function CinematicLandscape({ paused, onSceneChange, swipeArea }) {
   const [active, setActive] = useState(0);
   const [loaded, setLoaded] = useState([]);
   const [mounted, setMounted] = useState([0]);
   const [visible, setVisible] = useState(true);
   const container = useRef(null);
-  const picker = useRef(null);
-  const activeRef = useRef(0);
-  const manualTarget = useRef(0);
-  const previousPaused = useRef(paused);
+  const pending = useRef(null);
   const playing = !paused && visible;
-  // Changing the scroll-story height must not strand the visitor farther down
-  // the page. Keep the selected chapter in view when pausing or resuming.
-  useLayoutEffect(() => {
-    if (previousPaused.current === paused) return;
-    previousPaused.current = paused;
-    const region = story.current;
-    const hero = region?.querySelector('.lp-hero');
-    if (!region || !hero) return;
-    const range = Math.max(0, region.offsetHeight - hero.offsetHeight);
-    window.scrollTo({
-      top:
-        window.scrollY +
-        region.getBoundingClientRect().top +
-        (paused ? 0 : (range * manualTarget.current) / (scenes.length - 1)),
-      behavior: 'instant',
-    });
-  }, [paused, story]);
+  const count = scenes.length;
+
+  // Pause the slow camera movement when the hero is off screen or the tab is hidden.
   useEffect(() => {
     let inView = true;
     const onVisibility = () => setVisible(inView && !document.hidden);
@@ -44,89 +35,85 @@ export function CinematicLandscape({ paused, story, onSceneChange }) {
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
+
   useEffect(() => {
-    let frame = 0;
-    const apply = () => {
-      frame = 0;
-      const region = story.current;
-      if (!region || !container.current) return;
-      const hero = region.querySelector('.lp-hero');
-      const range = Math.max(1, region.offsetHeight - (hero?.offsetHeight || innerHeight));
-      const progress = Math.max(0, Math.min(1, -region.getBoundingClientRect().top / range));
-      const position = paused ? manualTarget.current : progress * (scenes.length - 1);
-      const lower = Math.floor(position);
-      const upper = Math.ceil(position);
-      // Start the next download only once the visitor begins the scroll story.
-      const required = position > 0 ? [lower, upper, Math.min(3, upper + 1)] : [0];
-      setMounted((current) =>
-        required.every((index) => current.includes(index))
-          ? current
-          : [...new Set([...current, ...required])],
-      );
-      const weights = scenes.map((_, index) =>
-        loaded.includes(index) ? Math.max(0, 1 - Math.abs(position - index)) : 0,
-      );
-      let sum = weights.reduce((total, weight) => total + weight, 0);
-      if (!sum) {
-        weights[loaded.includes(activeRef.current) ? activeRef.current : 0] = 1;
-        sum = 1;
+    onSceneChange(active);
+  }, [active, onSceneChange]);
+
+  // Once the first photo is in, fetch the neighbours of the current scene so
+  // the next and previous buttons switch without waiting.
+  useEffect(() => {
+    if (!loaded.includes(0)) return;
+    const neighbours = [(active + 1) % count, (active - 1 + count) % count];
+    setMounted((current) =>
+      neighbours.every((index) => current.includes(index))
+        ? current
+        : [...new Set([...current, ...neighbours])],
+    );
+  }, [active, loaded, count]);
+
+  const goTo = useCallback(
+    (index) => {
+      const target = (index + count) % count;
+      setMounted((current) => (current.includes(target) ? current : [...current, target]));
+      if (loaded.includes(target)) {
+        pending.current = null;
+        setActive(target);
+      } else {
+        // Switch as soon as the photo has decoded (see onLoad below).
+        pending.current = target;
       }
-      const dominant = weights.indexOf(Math.max(...weights));
-      if (!paused) manualTarget.current = dominant;
-      if (dominant !== activeRef.current) {
-        activeRef.current = dominant;
-        setActive(dominant);
-        onSceneChange(dominant);
-      }
-      container.current.querySelectorAll('[data-scene]').forEach((element) => {
-        const index = Number(element.dataset.scene);
-        element.style.setProperty('--frame-opacity', String(weights[index] / sum));
-      });
-      picker.current?.style.setProperty('--story-progress', String(progress));
+    },
+    [count, loaded],
+  );
+  const step = useCallback(
+    (direction) => goTo((pending.current ?? active) + direction),
+    [active, goTo],
+  );
+
+  // Sideways swipes on the hero change scene; vertical movement stays a scroll.
+  useEffect(() => {
+    const area = swipeArea?.current;
+    if (!area) return;
+    let start = null;
+    const onDown = (event) => {
+      if (event.pointerType === 'mouse') return;
+      if (event.target.closest('a, button')) return;
+      start = { x: event.clientX, y: event.clientY };
     };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(apply);
+    const onUp = (event) => {
+      if (!start) return;
+      const dx = event.clientX - start.x;
+      const dy = event.clientY - start.y;
+      start = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
     };
-    window.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule);
-    apply();
+    const onCancel = () => {
+      start = null;
+    };
+    area.addEventListener('pointerdown', onDown);
+    area.addEventListener('pointerup', onUp);
+    area.addEventListener('pointercancel', onCancel);
     return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
+      area.removeEventListener('pointerdown', onDown);
+      area.removeEventListener('pointerup', onUp);
+      area.removeEventListener('pointercancel', onCancel);
     };
-  }, [loaded, paused, story, onSceneChange]);
-  function requestScene(index) {
-    manualTarget.current = index;
-    setMounted((current) => (current.includes(index) ? current : [...current, index]));
-    if (paused) {
-      if (loaded.includes(index)) {
-        activeRef.current = index;
-        setActive(index);
-        onSceneChange(index);
-        container.current
-          ?.querySelectorAll('[data-scene]')
-          .forEach((element) =>
-            element.style.setProperty(
-              '--frame-opacity',
-              Number(element.dataset.scene) === index ? '1' : '0',
-            ),
-          );
-      }
-    } else {
-      const region = story.current;
-      if (!region) return;
-      const hero = region.querySelector('.lp-hero');
-      const range = Math.max(1, region.offsetHeight - (hero?.offsetHeight || innerHeight));
-      window.scrollTo({
-        top:
-          window.scrollY +
-          region.getBoundingClientRect().top +
-          (range * index) / (scenes.length - 1),
-        behavior: 'smooth',
-      });
+  }, [swipeArea, step]);
+
+  function onKeyDown(event) {
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      step(1);
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      step(-1);
     }
   }
+
+  // Until the requested photo has loaded, keep showing the last one that has.
+  const shown = loaded.includes(active) ? active : 0;
+
   return (
     <>
       <div
@@ -142,6 +129,7 @@ export function CinematicLandscape({ paused, story, onSceneChange }) {
                 key={scene.id}
                 data-scene={index}
                 className={`lp-film-frame lp-film-${scene.id}`}
+                style={{ '--frame-opacity': index === shown ? 1 : 0 }}
                 aria-hidden="true"
               >
                 <source
@@ -161,11 +149,15 @@ export function CinematicLandscape({ paused, story, onSceneChange }) {
                   height={1024}
                   fetchPriority={index === 0 ? 'high' : 'low'}
                   decoding="async"
-                  onLoad={() =>
+                  onLoad={() => {
                     setLoaded((current) =>
                       current.includes(index) ? current : [...current, index],
-                    )
-                  }
+                    );
+                    if (pending.current === index) {
+                      pending.current = null;
+                      setActive(index);
+                    }
+                  }}
                 />
               </picture>
             ),
@@ -173,27 +165,48 @@ export function CinematicLandscape({ paused, story, onSceneChange }) {
         <div className="lp-film-light" aria-hidden="true" />
       </div>
       <div
-        ref={picker}
         className={`lp-scene-picker ${playing ? 'is-playing' : 'is-still'}`}
         role="group"
-        aria-label="Choose a farm-to-market scene"
+        aria-roledescription="carousel"
+        aria-label="Farm-to-market scenes"
+        onKeyDown={onKeyDown}
       >
-        {scenes.map((scene, index) => (
-          <button
-            key={scene.id}
-            type="button"
-            aria-label={`Show ${scene.label.toLowerCase()} scene`}
-            aria-pressed={active === index}
-            onClick={() => requestScene(index)}
-          >
-            <span className="lp-scene-track">
-              <span className={active === index ? 'is-active' : ''} />
-            </span>
-          </button>
-        ))}
-        <span className="lp-scene-caption">
+        <button
+          type="button"
+          className="lp-scene-step"
+          aria-label="Previous scene"
+          onClick={() => step(-1)}
+        >
+          <ChevronLeft size={20} strokeWidth={1.75} />
+        </button>
+        <div className="lp-scene-dots">
+          {scenes.map((scene, index) => (
+            <button
+              key={scene.id}
+              type="button"
+              aria-label={`Show ${scene.label.toLowerCase()} scene`}
+              aria-pressed={active === index}
+              onClick={() => goTo(index)}
+            >
+              <span className="lp-scene-track">
+                <span className={active === index ? 'is-active' : ''} />
+              </span>
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="lp-scene-step"
+          aria-label="Next scene"
+          onClick={() => step(1)}
+        >
+          <ChevronRight size={20} strokeWidth={1.75} />
+        </button>
+        <span className="lp-scene-caption" aria-live="polite">
           {scenes[active].label}
-          <span className="lp-scroll-instruction">Scroll to explore</span>
+          <span className="lp-scene-count">
+            {active + 1} / {count}
+          </span>
         </span>
       </div>
     </>

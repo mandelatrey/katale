@@ -276,14 +276,14 @@ html:has(.landing-page:not(.lp-motion-paused)) {
   margin-inline: auto;
   transform: translate3d(0, var(--copy-shift, 0px), 0);
 }
-.lp-hero h1 {
+.lp-hero .lp-hero-title {
   font-size: clamp(64px, 8vw, 122px);
   line-height: 0.98;
   letter-spacing: var(--lp-track-hero);
-  max-width: 930px;
+  max-width: 11em;
   animation: lp-enter 1s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
-.lp-hero h1 em {
+.lp-hero .lp-hero-title em {
   font-style: normal;
   font-weight: var(--lp-weight-display-light);
   color: var(--lp-lime);
@@ -1034,7 +1034,7 @@ html:has(.landing-page:not(.lp-motion-paused)) {
       linear-gradient(90deg, #071a1694, #071a1630),
       linear-gradient(0deg, #081d18bd, transparent 70%);
   }
-  .lp-hero h1 {
+  .lp-hero .lp-hero-title {
     font-size: clamp(51px, 11.8vw, 88px);
     letter-spacing: var(--lp-track-hero);
     line-height: 1.06;
@@ -1192,7 +1192,7 @@ html:has(.landing-page:not(.lp-motion-paused)) {
   .landing-page {
     --lp-gutter: 20px;
   }
-  .lp-hero h1 {
+  .lp-hero .lp-hero-title {
     font-size: 46px;
   }
   .lp-hero-actions {
@@ -1263,7 +1263,7 @@ html:has(.lp-motion-paused) {
   align-items: center;
   gap: 4px;
 }
-.lp-scene-picker button {
+.lp-scene-dots button {
   display: grid;
   place-items: center;
   width: 48px;
@@ -1282,7 +1282,7 @@ html:has(.lp-motion-paused) {
   overflow: hidden;
   transition: height 0.2s;
 }
-.lp-scene-picker button:hover .lp-scene-track {
+.lp-scene-dots button:hover .lp-scene-track {
   height: 4px;
 }
 .lp-scene-track > span {
@@ -1361,7 +1361,7 @@ html:has(.lp-motion-paused) {
   .lp-scene-picker {
     bottom: 89px;
   }
-  .lp-scene-picker button {
+  .lp-scene-dots button {
     width: 42px;
   }
   .lp-scene-caption {
@@ -1399,52 +1399,90 @@ html:has(.lp-motion-paused) {
     object-position: 90% center;
   }
 }
-/* The film is a scroll story, not an autoplay carousel. */
-.lp-film-story {
-  position: relative;
-  height: 380vh;
-  height: 380svh;
+.lp-hero-story {
+  display: grid;
 }
+.lp-hero-slide {
+  grid-area: 1 / 1;
+  align-self: end;
+  visibility: hidden;
+}
+.lp-hero-slide.is-current {
+  visibility: visible;
+}
+.lp-hero-slide:not(.is-current) * {
+  animation: none !important;
+}
+.lp-hero .lp-hero-title {
+  margin: 0;
+  color: inherit;
+  font-family: var(--lp-font-display);
+  font-weight: var(--lp-weight-heading);
+  font-feature-settings: 'ss01';
+  text-wrap: balance;
+}
+/* The hero is one screen tall. Its photos change with the carousel
+   controls, never with page scrolling. */
 .lp-film-story .lp-hero {
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  height: 100svh;
-  min-height: 700px;
+  min-height: max(700px, 100vh);
+  min-height: max(700px, 100svh);
 }
 .lp-cinema .lp-film-frame {
   opacity: var(--frame-opacity, 0);
-  transition: opacity 0.45s linear;
-}
-.lp-cinema .lp-film-frame:first-child {
-  --frame-opacity: 1;
+  transition: opacity 0.7s ease;
 }
 .lp-scene-track > .is-active {
   animation: none;
   transform: scaleX(1);
 }
-.lp-scroll-instruction {
+.lp-scene-dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.lp-scene-step {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  color: #fff;
+  border: 1px solid #ffffff66;
+  border-radius: 50%;
+  background: #102e233d;
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+.lp-scene-step:hover {
+  background: #ffffff26;
+  border-color: #ffffffb3;
+}
+.lp-scene-step:active {
+  transform: scale(0.96);
+}
+.lp-scene-picker .lp-scene-step + .lp-scene-dots,
+.lp-scene-picker .lp-scene-dots + .lp-scene-step {
+  margin-left: 4px;
+}
+.lp-scene-count {
   display: block;
   margin-top: 3px;
   color: #d9e5d0;
-  font-size: 9px;
-}
-.lp-motion-paused .lp-film-story {
-  height: auto;
-}
-.lp-motion-paused .lp-film-story .lp-hero {
-  position: relative;
-}
-.lp-motion-paused .lp-scroll-instruction {
-  display: none;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 760px) {
-  .lp-film-story {
-    height: 340vh;
-    height: 340svh;
+  .lp-scene-step {
+    width: 44px;
+    height: 44px;
   }
-  .lp-film-story .lp-hero {
-    min-height: 700px;
+  .lp-scene-dots button {
+    width: 30px;
+    padding-inline: 4px;
   }
 }
 

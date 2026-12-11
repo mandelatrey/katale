@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowDown,
@@ -49,24 +49,25 @@ function useOnline() {
 export default function Landing() {
   const online = useOnline();
   const rootRef = useRef(null);
-  const storyRef = useRef(null);
+  const heroRef = useRef(null);
   const {
     paused: motionPaused,
     reducedByDevice,
     toggle: toggleMotion,
   } = useLandingMotionPreference();
-  useLandingMotion(rootRef, motionPaused);
   // The app's global CSS centres #root and fixes it to the viewport height,
   // which suits the dashboard but would clip this long page. Undo that while
-  // the landing page is on screen.
-  useEffect(() => {
+  // the landing page is on screen. This runs before the first paint and
+  // before useLandingMotion measures the page, so the parallax starts from
+  // the real layout.
+  useLayoutEffect(() => {
     const html = document.documentElement;
     html.classList.add('lp-active');
     return () => html.classList.remove('lp-active');
   }, []);
+  useLandingMotion(rootRef, motionPaused);
   const [menuOpen, setMenuOpen] = useState(false);
   const [heroScene, setHeroScene] = useState(0);
-  const narrative = landingStory[heroScene];
   const menuRef = useRef(null);
   function closeMenu() {
     setMenuOpen(false);
@@ -139,17 +140,35 @@ export default function Landing() {
         )}
       </div>
       <main id="landing-main" tabIndex={-1}>
-        <div className="lp-film-story" ref={storyRef}>
-          <section className="lp-hero" aria-labelledby="landing-title">
+        <div className="lp-film-story">
+          <section className="lp-hero" aria-labelledby="landing-title" ref={heroRef}>
             <div className="lp-hero-copy">
-              <h1 id="landing-title" key={narrative.id}>
-                {narrative.title}
-                <br />
-                <em>{narrative.emphasis}</em>
-              </h1>
-              <p className="lp-intro" key={`${narrative.id}-description`}>
-                {narrative.description}
-              </p>
+              {/* Every scene's text sits in the same grid cell, so the hero is
+                  always as tall as the longest one and nothing below it moves
+                  when the scene changes. Only the current scene is visible. */}
+              <div className="lp-hero-story">
+                {landingStory.map((item, index) => {
+                  const current = index === heroScene;
+                  const Heading = current ? 'h1' : 'p';
+                  return (
+                    <div
+                      key={current ? `${item.id}-current` : item.id}
+                      className={`lp-hero-slide${current ? ' is-current' : ''}`}
+                      aria-hidden={current ? undefined : true}
+                    >
+                      <Heading
+                        className="lp-hero-title"
+                        id={current ? 'landing-title' : undefined}
+                      >
+                        {item.title}
+                        <br />
+                        <em>{item.emphasis}</em>
+                      </Heading>
+                      <p className="lp-intro">{item.description}</p>
+                    </div>
+                  );
+                })}
+              </div>
               <div className="lp-hero-actions">
                 <SignInLink className="lp-button">
                   <ShoppingBasket size={20} />
@@ -174,7 +193,7 @@ export default function Landing() {
             </div>
             <CinematicLandscape
               paused={motionPaused}
-              story={storyRef}
+              swipeArea={heroRef}
               onSceneChange={setHeroScene}
             />
             <div className="lp-hero-controls">
@@ -183,7 +202,7 @@ export default function Landing() {
                 aria-pressed={motionPaused}
                 title={
                   reducedByDevice
-                    ? 'Your device prefers less motion. You can choose to enable the cinematic scroll story here.'
+                    ? 'Your device prefers less motion. You can choose to enable the slow camera movement here.'
                     : undefined
                 }
                 onClick={toggleMotion}
