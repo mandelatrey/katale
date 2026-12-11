@@ -2,10 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { landingStory as scenes } from './story';
 
+// How long each scene stays up before the carousel moves on by itself.
+const AUTO_ADVANCE_MS = 7000;
+
 /**
  * The hero's photo carousel. Page scrolling is never captured: visitors move
  * between scenes with the previous/next buttons, the scene markers, the arrow
  * keys (while a carousel control has focus) or a sideways swipe on the photo.
+ * It also moves on by itself every few seconds while motion is on, the hero
+ * is on screen, and the visitor isn't pointing at or focused on the controls.
  * Each photo is only shown once it has decoded, so a slow connection never
  * flashes an empty frame.
  */
@@ -14,9 +19,11 @@ export function CinematicLandscape({ paused, onSceneChange, swipeArea }) {
   const [loaded, setLoaded] = useState([]);
   const [mounted, setMounted] = useState([0]);
   const [visible, setVisible] = useState(true);
+  const [held, setHeld] = useState(false);
   const container = useRef(null);
   const pending = useRef(null);
   const playing = !paused && visible;
+  const autoplaying = playing && !held;
   const count = scenes.length;
 
   // Pause the slow camera movement when the hero is off screen or the tab is hidden.
@@ -70,6 +77,17 @@ export function CinematicLandscape({ paused, onSceneChange, swipeArea }) {
     (direction) => goTo((pending.current ?? active) + direction),
     [active, goTo],
   );
+
+  // Advance after a pause. Any change of scene (by hand or by the timer)
+  // restarts the countdown, so a visitor who just picked a scene gets the
+  // full time with it.
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  useEffect(() => {
+    if (!autoplaying) return undefined;
+    const timer = setTimeout(() => stepRef.current(1), AUTO_ADVANCE_MS);
+    return () => clearTimeout(timer);
+  }, [autoplaying, active]);
 
   // Sideways swipes on the hero change scene; vertical movement stays a scroll.
   useEffect(() => {
@@ -165,11 +183,18 @@ export function CinematicLandscape({ paused, onSceneChange, swipeArea }) {
         <div className="lp-film-light" aria-hidden="true" />
       </div>
       <div
-        className={`lp-scene-picker ${playing ? 'is-playing' : 'is-still'}`}
+        className={`lp-scene-picker ${playing ? 'is-playing' : 'is-still'}${autoplaying ? ' is-autoplay' : ''}`}
+        style={{ '--lp-scene-duration': `${AUTO_ADVANCE_MS}ms` }}
         role="group"
         aria-roledescription="carousel"
         aria-label="Farm-to-market scenes"
         onKeyDown={onKeyDown}
+        onPointerEnter={(event) => event.pointerType === 'mouse' && setHeld(true)}
+        onPointerLeave={() => setHeld(false)}
+        onFocus={() => setHeld(true)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setHeld(false);
+        }}
       >
         <button
           type="button"
@@ -189,7 +214,12 @@ export function CinematicLandscape({ paused, onSceneChange, swipeArea }) {
               onClick={() => goTo(index)}
             >
               <span className="lp-scene-track">
-                <span className={active === index ? 'is-active' : ''} />
+                {/* The lime bar fills up as the countdown runs. Re-keying it
+                    restarts the fill whenever the countdown restarts. */}
+                <span
+                  key={`${active}-${autoplaying}`}
+                  className={active === index ? 'is-active' : ''}
+                />
               </span>
             </button>
           ))}
@@ -202,7 +232,7 @@ export function CinematicLandscape({ paused, onSceneChange, swipeArea }) {
         >
           <ChevronRight size={20} strokeWidth={1.75} />
         </button>
-        <span className="lp-scene-caption" aria-live="polite">
+        <span className="lp-scene-caption" aria-live={autoplaying ? 'off' : 'polite'}>
           {scenes[active].label}
           <span className="lp-scene-count">
             {active + 1} / {count}

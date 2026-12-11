@@ -1422,7 +1422,7 @@ html:has(.lp-motion-paused) {
   text-wrap: balance;
 }
 /* The hero is one screen tall. Its photos change with the carousel
-   controls, never with page scrolling. */
+   controls or the auto-advance timer, never with page scrolling. */
 .lp-film-story .lp-hero {
   min-height: max(700px, 100vh);
   min-height: max(700px, 100svh);
@@ -1434,6 +1434,12 @@ html:has(.lp-motion-paused) {
 .lp-scene-track > .is-active {
   animation: none;
   transform: scaleX(1);
+}
+/* While the carousel advances by itself, the current marker fills up over
+   the time left before the next scene. */
+.lp-scene-picker.is-autoplay .lp-scene-track > .is-active {
+  transform: scaleX(0);
+  animation: lp-shot-progress var(--lp-scene-duration, 7s) linear both;
 }
 .lp-scene-dots {
   display: flex;
