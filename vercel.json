@@ -19,8 +19,12 @@
       "dest": "server/index.js"
     },
     {
-      "src": "/(.*)",
+      "src": "/(.*\\.[A-Za-z0-9]+)",
       "dest": "client/$1"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "client/index.html"
     }
   ]
 }
