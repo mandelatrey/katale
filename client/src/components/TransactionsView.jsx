@@ -68,19 +68,19 @@ function PartyBlock({
   const namePlaceholder = side === 'buyer' ? 'Buyer name' : 'Seller name';
 
   return (
-    <div className="rounded-lg border border-[#f0f0f0] bg-white px-3 py-3">
+    <div className="rounded-lg border border-[var(--line-soft)] bg-white px-3 py-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className={labelClass}>{title}</span>
         {canPickCompany && (
-          <div className="inline-flex overflow-hidden rounded-md border border-[#e5e7eb] text-[10px] font-semibold">
+          <div className="inline-flex overflow-hidden rounded-md border border-[var(--line)] text-[12px] font-semibold">
             <button
               type="button"
               onClick={() => onPartyChange('company')}
               className={
                 'px-2 py-[3px] transition-colors ' +
                 (party === 'company'
-                  ? 'bg-[#e6f2ea] text-[#0d3b1a]'
-                  : 'bg-white text-[#6b7280] hover:text-[#111827]')
+                  ? 'bg-[var(--accent-tint)] text-[var(--ink)]'
+                  : 'bg-white text-[var(--text-subtle)] hover:text-[var(--text)]')
               }
             >
               Company
@@ -89,10 +89,10 @@ function PartyBlock({
               type="button"
               onClick={() => onPartyChange('external')}
               className={
-                'px-2 py-[3px] transition-colors border-l border-[#e5e7eb] ' +
+                'px-2 py-[3px] transition-colors border-l border-[var(--line)] ' +
                 (party === 'external'
-                  ? 'bg-[#e6f2ea] text-[#0d3b1a]'
-                  : 'bg-white text-[#6b7280] hover:text-[#111827]')
+                  ? 'bg-[var(--accent-tint)] text-[var(--ink)]'
+                  : 'bg-white text-[var(--text-subtle)] hover:text-[var(--text)]')
               }
             >
               External
@@ -110,11 +110,11 @@ function PartyBlock({
               </SelectTrigger>
               <SelectContent>
                 {teamMembers.length === 0 ? (
-                  <div className="px-2 py-2 text-[11px] text-[#9ca3af]">No team members available</div>
+                  <div className="px-2 py-2 text-[12px] text-[var(--text-subtle)]">No team members available</div>
                 ) : (
                   teamMembers.map((u) => (
                     <SelectItem key={u._id} value={u._id}>
-                      {u.name} · {u.role}
+                      {u.name} ({u.role})
                     </SelectItem>
                   ))
                 )}
@@ -122,14 +122,14 @@ function PartyBlock({
             </Select>
           </Field>
         ) : (
-          <div className="flex h-9 w-full items-center gap-2 rounded-lg border border-[#e5e7eb] bg-[#f9fafb] px-2.5 text-[12px] text-[#111827]">
-            <span className="font-medium">{currentUser?.name || 'You'}</span>
+          <div className="flex h-9 w-full items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 text-[12px] text-[var(--text)]">
+            <span className="font-normal">{currentUser?.name || 'You'}</span>
             {currentUser?.role && (
-              <span className="rounded-sm bg-[#e6f2ea] px-1.5 py-[1px] text-[9px] font-semibold uppercase tracking-[0.05em] text-[#0d3b1a]">
+              <span className="rounded-sm bg-[var(--accent-tint)] px-1.5 py-[1px] text-[12px] font-semibold text-[var(--ink)]">
                 {currentUser.role}
               </span>
             )}
-            <span className="ml-auto text-[10px] uppercase tracking-[0.05em] text-[#9ca3af]">Attached</span>
+            <span className="ml-auto text-[12px] text-[var(--text-subtle)]">Attached</span>
           </div>
         )
       ) : (
@@ -145,51 +145,63 @@ function PartyBlock({
                 onLocationChange(u.location || '');
               }}
             >
-              <SelectTrigger className={triggerClass + ' text-[#1f8a3e]'}>
+              <SelectTrigger className={triggerClass + ' text-[var(--accent)]'}>
                 <SelectValue placeholder="Pick from existing contacts…" />
               </SelectTrigger>
               <SelectContent>
                 {existingContacts.map((u) => (
                   <SelectItem key={u._id} value={u._id}>
                     <span className="flex flex-col text-left">
-                      <span>{u.name} <span className="text-[10px] text-[#6b7280]">· {u.role}</span></span>
-                      <span className="font-mono text-[10px] text-[#9ca3af]">{u.phoneE164}</span>
+                      <span>{u.name} <span className="text-[12px] text-[var(--text-subtle)]">({u.role})</span></span>
+                      <span className="font-mono text-[12px] text-[var(--text-subtle)]">{u.phoneE164}</span>
                     </span>
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           )}
-          <Input
-            type="text"
-            placeholder={namePlaceholder}
-            value={name}
-            onChange={(e) => onNameChange(e.target.value)}
-            className={inputClass}
-          />
-          <Input
-            type="tel"
-            placeholder="Phone (e.g. 0700000000 or +256700000000)"
-            value={phone}
-            onChange={(e) => onPhoneChange(e.target.value)}
-            className={inputClass}
-          />
-          <Input
-            type="text"
-            placeholder="Location (e.g. Kalerwe, Kampala)"
-            value={location}
-            onChange={(e) => onLocationChange(e.target.value)}
-            className={inputClass}
-          />
+          <label className="party-field">
+            <span>{namePlaceholder}</span>
+            <Input
+              type="text"
+              placeholder="e.g. Nakato Sarah"
+              autoComplete="off"
+              value={name}
+              onChange={(e) => onNameChange(e.target.value)}
+              className={inputClass}
+            />
+          </label>
+          <label className="party-field">
+            <span>Phone</span>
+            <Input
+              type="tel"
+              inputMode="tel"
+              autoComplete="off"
+              placeholder="0700 000 000 or +256 700 000 000"
+              value={phone}
+              onChange={(e) => onPhoneChange(e.target.value)}
+              className={inputClass}
+            />
+          </label>
+          <label className="party-field">
+            <span>Location</span>
+            <Input
+              type="text"
+              placeholder="e.g. Kalerwe, Kampala"
+              value={location}
+              onChange={(e) => onLocationChange(e.target.value)}
+              className={inputClass}
+            />
+          </label>
         </div>
       )}
     </div>
   );
 }
 
-const fieldLabelClass = "text-[11px] font-semibold uppercase tracking-[0.07em] text-[#6b7280]";
-const inputClass = "h-9 rounded-lg border-[#e5e7eb] bg-white text-[12px] text-[#111827] placeholder:text-[#9ca3af] focus-visible:border-[#1a6b30] focus-visible:ring-[#1a6b30]/15";
-const triggerClass = "h-9 rounded-lg border-[#e5e7eb] bg-white text-[12px] font-medium text-[#111827]";
+const fieldLabelClass = "text-[12px] font-semibold text-[var(--text-subtle)]";
+const inputClass = "h-9 rounded-lg border-[var(--line)] bg-white text-[12px] text-[var(--text)] placeholder:text-[var(--text-subtle)] focus-visible:border-[var(--accent)] focus-visible:ring-[var(--accent)]/15";
+const triggerClass = "h-9 rounded-lg border-[var(--line)] bg-white text-[12px] font-normal text-[var(--text)]";
 
 function localDateInputValue(date = new Date()) {
   const year = date.getFullYear();
@@ -257,30 +269,30 @@ function CommodityCombobox({ value, onValueChange, commodities, id }) {
         type="button"
         onClick={() => setOpen(o => !o)}
         className={[
-          'group flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg border border-[#e5e7eb] bg-white pl-3.5 pr-3 py-2',
-          'text-[13px] font-semibold tracking-[-0.01em] text-[#111827] outline-none transition-all',
-          'shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-[#d1d5db]',
-          open ? 'border-[#1a6b30] ring-[3px] ring-[#1a6b30]/15' : '',
+          'group flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-white pl-3.5 pr-3 py-2',
+          'text-[13px] font-semibold tracking-[-0.01em] text-[var(--text)] outline-none transition-[color,background-color,border-color,box-shadow,opacity]',
+          'shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-[var(--line)]',
+          open ? 'border-[var(--accent)] ring-[3px] ring-[var(--accent)]/15' : '',
         ].join(' ')}
       >
         <span className="flex items-center gap-2">
-          {selected && <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-[#1a6b30]">{selected.icon}</span>}
-          <span>{selected?.label ?? <span className="text-[#9ca3af] font-normal">Select commodity</span>}</span>
+          {selected && <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-[var(--accent)]">{selected.icon}</span>}
+          <span>{selected?.label ?? <span className="text-[var(--text-subtle)] font-normal">Select commodity</span>}</span>
         </span>
-        <svg className={`h-4 w-4 shrink-0 text-[#6b7280] transition-transform duration-150 ${open ? 'rotate-180 text-[#1a6b30]' : ''}`} viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd"/></svg>
+        <svg className={`h-4 w-4 shrink-0 text-[var(--text-subtle)] transition-transform duration-150 ${open ? 'rotate-180 text-[var(--accent)]' : ''}`} viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd"/></svg>
       </button>
 
       {/* Dropdown panel */}
       {open && (
         <div
-          className="absolute left-0 right-0 z-[3100] mt-1.5 rounded-lg border border-[#e5e7eb] bg-white shadow-[0_12px_32px_-8px_rgba(15,23,42,0.14),0_4px_8px_-4px_rgba(15,23,42,0.06)]"
+          className="absolute left-0 right-0 z-[3100] mt-1.5 rounded-lg border border-[var(--line)] bg-white shadow-[0_12px_32px_-8px_rgba(15,23,42,0.14),0_4px_8px_-4px_rgba(15,23,42,0.06)]"
           style={{ top: '100%' }}
         >
           {/* Search input */}
           <div className="px-2 pt-2 pb-1">
             <input
               ref={inputRef}
-              className="w-full rounded-md border border-[#e5e7eb] bg-[#f9fafb] px-2.5 py-1.5 text-[12px] text-[#111827] placeholder:text-[#9ca3af] outline-none focus:border-[#1a6b30] focus:ring-2 focus:ring-[#1a6b30]/15"
+              className="w-full rounded-md border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--text)] placeholder:text-[var(--text-subtle)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
               placeholder="Search commodities…"
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -293,23 +305,23 @@ function CommodityCombobox({ value, onValueChange, commodities, id }) {
           {/* List */}
           <div ref={listRef} className="max-h-[220px] overflow-y-auto p-1.5">
             {filtered.length === 0 ? (
-              <div className="px-3 py-2 text-[12px] text-[#9ca3af]">No results</div>
+              <div className="px-3 py-2 text-[12px] text-[var(--text-subtle)]">No results</div>
             ) : filtered.map(c => (
               <button
                 key={c.key}
                 type="button"
                 onMouseDown={e => { e.preventDefault(); select(c.key); }}
                 className={[
-                  'relative flex w-full cursor-pointer items-center gap-2.5 rounded-md pl-2.5 pr-9 py-1.5 text-[13px] font-medium text-[#374151] transition-colors',
-                  'hover:bg-[#f9fafb] hover:text-[#111827]',
-                  c.key === value ? 'bg-[#e6f2ea] text-[#0d3b1a]' : '',
+                  'relative flex w-full cursor-pointer items-center gap-2.5 rounded-md pl-2.5 pr-9 py-1.5 text-[13px] font-normal text-[var(--text-muted)] transition-colors',
+                  'hover:bg-[var(--bg)] hover:text-[var(--text)]',
+                  c.key === value ? 'bg-[var(--accent-tint)] text-[var(--ink)]' : '',
                 ].join(' ')}
               >
-                {c.icon && <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-[#1a6b30]">{c.icon}</span>}
+                {c.icon && <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-[var(--accent)]">{c.icon}</span>}
                 <span>{c.label}</span>
                 {c.key === value && (
                   <span className="absolute right-3 flex h-4 w-4 items-center justify-center">
-                    <svg className="h-3.5 w-3.5 text-[#1a6b30]" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clipRule="evenodd"/></svg>
+                    <svg className="h-3.5 w-3.5 text-[var(--accent)]" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clipRule="evenodd"/></svg>
                   </span>
                 )}
               </button>
@@ -457,11 +469,11 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="!max-w-[640px] max-h-[90vh] overflow-y-auto border-none bg-transparent p-0 shadow-none ring-0">
-        <Card className="overflow-hidden rounded-xl border border-[#e5e7eb] bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)]">
-          <CardHeader className="space-y-1 border-b border-[#f3f4f6] px-6 pt-5 pb-4">
-            <DialogTitle className="text-[17px] font-bold tracking-[-0.015em] text-[#0f172a]">{isEdit ? 'Edit Transaction' : 'New Transaction'}</DialogTitle>
-            <DialogDescription className="text-xs text-[#6b7280]">
-              {isEdit ? `Update details for ${initial.transactionId || 'this trade'}` : 'Record a commodity trade transaction'}
+        <Card className="overflow-hidden rounded-xl border border-[var(--line)] bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)]">
+          <CardHeader className="space-y-1 border-b border-[var(--surface-sunk)] px-6 pt-5 pb-4">
+            <DialogTitle className="text-[18px] font-semibold tracking-[-0.015em] text-[var(--text)]">{isEdit ? 'Edit trade' : 'Record a trade'}</DialogTitle>
+            <DialogDescription className="text-xs text-[var(--text-subtle)]">
+              {isEdit ? `Update details for ${initial.transactionId || 'this trade'}` : 'A buy or sale, with who it was with and how it was paid.'}
             </DialogDescription>
           </CardHeader>
 
@@ -489,7 +501,7 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
                         <button
                           type="button"
                           onClick={() => setShowAddCommodity(true)}
-                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1f8a3e] hover:text-[#166b30]"
+                          className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--accent)] hover:text-[var(--accent-hover)]"
                         >
                           <Plus size={11} /> Add new
                         </button>
@@ -504,7 +516,7 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
                   </Field>
                   {(!isEdit || canEditDate) && (
                     <Field>
-                      <FieldLabel htmlFor="txn-date" className={fieldLabelClass}>Transaction Date</FieldLabel>
+                      <FieldLabel htmlFor="txn-date" className={fieldLabelClass}>Date</FieldLabel>
                       <Input
                         id="txn-date"
                         type="date"
@@ -524,15 +536,15 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
                     <Input id="txn-qty" type="number" min="1" placeholder="e.g. 500" value={form.quantity} onChange={e => set('quantity', e.target.value)} required className={inputClass} />
                   </Field>
                   <Field>
-                    <FieldLabel htmlFor="txn-price" className={fieldLabelClass}>Unit Price (UGX/kg)</FieldLabel>
+                    <FieldLabel htmlFor="txn-price" className={fieldLabelClass}>Unit price (UGX per kg)</FieldLabel>
                     <Input id="txn-price" type="number" min="1" placeholder="e.g. 1200" value={form.unitPrice} onChange={e => set('unitPrice', e.target.value)} required className={inputClass} />
                   </Field>
                 </div>
 
                 <Field>
-                  <FieldLabel className={fieldLabelClass}>Total Amount</FieldLabel>
-                  <div className="flex h-9 w-full items-center rounded-lg border border-[#e5e7eb] bg-[#f9fafb] px-2.5 font-mono text-[12px] font-semibold text-[#111827]">
-                    {total !== '—' ? `UGX ${total}` : <span className="font-normal text-[#9ca3af]">—</span>}
+                  <FieldLabel className={fieldLabelClass}>Total amount</FieldLabel>
+                  <div className="flex h-9 w-full items-center rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 font-mono text-[12px] font-semibold text-[var(--text)]">
+                    {total !== '—' ? `UGX ${total}` : <span className="font-normal text-[var(--text-subtle)]">—</span>}
                   </div>
                 </Field>
 
@@ -592,7 +604,7 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
 
                 {/* Status */}
                 <Field>
-                  <FieldLabel htmlFor="txn-status" className={fieldLabelClass}>Initial Status</FieldLabel>
+                  <FieldLabel htmlFor="txn-status" className={fieldLabelClass}>Status</FieldLabel>
                   <Select value={form.status} onValueChange={v => set('status', v)}>
                     <SelectTrigger id="txn-status" className={triggerClass}>
                       <SelectValue />
@@ -609,7 +621,7 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
                 {!isEdit && (
                   <div className="grid grid-cols-2 gap-3">
                     <Field>
-                      <FieldLabel htmlFor="txn-method" className={fieldLabelClass}>Payment Method</FieldLabel>
+                      <FieldLabel htmlFor="txn-method" className={fieldLabelClass}>Payment method</FieldLabel>
                       <Select value={form.paymentMethod || undefined} onValueChange={v => { set('paymentMethod', v); set('paymentProvider', ''); }}>
                         <SelectTrigger id="txn-method" className={triggerClass}>
                           <SelectValue placeholder="Select payment method" />
@@ -633,7 +645,7 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
                       </Field>
                     )}
                     {form.paymentMethod && (
-                      <FieldDescription className="col-span-2 -mt-1 text-[11px]">
+                      <FieldDescription className="col-span-2 -mt-1 text-[12px]">
                         A pending payment of UGX {total} will be created and linked to this transaction.
                       </FieldDescription>
                     )}
@@ -643,11 +655,11 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
                 {/* Notes */}
                 <Field>
                   <FieldLabel htmlFor="txn-notes" className={fieldLabelClass}>Notes (optional)</FieldLabel>
-                  <Textarea id="txn-notes" placeholder="Any additional notes..." value={form.notes} onChange={e => set('notes', e.target.value)} className="min-h-[64px] rounded-lg border-[#e5e7eb] bg-white text-[13px] text-[#111827] focus-visible:border-[#1a6b30] focus-visible:ring-[#1a6b30]/15" />
+                  <Textarea id="txn-notes" placeholder="Any additional notes..." value={form.notes} onChange={e => set('notes', e.target.value)} className="min-h-[64px] rounded-lg border-[var(--line)] bg-white text-[13px] text-[var(--text)] focus-visible:border-[var(--accent)] focus-visible:ring-[var(--accent)]/15" />
                 </Field>
 
                 {formError && (
-                  <FieldError className="rounded-lg border border-[#fee2e2] bg-[#fef2f2] px-3 py-2 text-xs text-[#dc2626]">
+                  <FieldError className="rounded-lg border border-[var(--danger-tint)] bg-[var(--danger-tint)] px-3 py-2 text-xs text-[var(--danger)]">
                     {formError}
                   </FieldError>
                 )}
@@ -658,16 +670,16 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
               type="button"
               variant="outline"
               onClick={onClose}
-              className="h-9 rounded-lg border-[#e5e7eb] bg-white px-4 text-[13px] font-medium text-[#374151] hover:bg-[#f9fafb] hover:text-[#111827]"
+              className="h-9 rounded-lg border-[var(--line)] bg-white px-4 text-[13px] font-normal text-[var(--text-muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]"
             >
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={saving}
-              className="h-9 rounded-lg bg-[#1a6b30] px-5 text-[13px] font-semibold text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] hover:bg-[#155a28] focus-visible:ring-[#1a6b30]/25"
+              className="h-9 rounded-lg bg-[var(--accent)] px-5 text-[13px] font-semibold text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] hover:bg-[var(--accent-hover)] focus-visible:ring-[var(--accent)]/25"
             >
-              {saving ? 'Saving…' : (isEdit ? 'Save Changes' : 'Create Transaction')}
+              {saving ? 'Saving…' : (isEdit ? 'Save changes' : 'Record trade')}
             </Button>
           </div>
             </form>
@@ -797,7 +809,7 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
       {isAdmin && (<>
         <DropdownMenuItem onSelect={() => setEditTxn(t)} className="gap-2 text-[13px]"><Pencil size={14} /> Edit</DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => setDeleteTxn(t)} className="gap-2 text-[13px] text-[#dc2626] focus:bg-[#fef2f2] focus:text-[#b91c1c]"><Trash2 size={14} /> Delete</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setDeleteTxn(t)} className="gap-2 text-[13px] text-[var(--danger)] focus:bg-[var(--danger-tint)] focus:text-[var(--danger)]"><Trash2 size={14} /> Delete</DropdownMenuItem>
       </>)}
     </RowMenu>
   );
@@ -808,7 +820,7 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
       title={t._comm?.label || t.commodity}
       trailing={fmtAmount(t.totalAmount)}
       meta={<><StatusCell value={t.status} map={TXN_STATUS} />{t._priority && <PriorityCell level={t._priority} />}<StatusCell value={t.type} map={TXN_TYPE} /></>}
-      footer={`${t.transactionId} · ${fmtDate(t.date)} · ${t.quantity.toLocaleString()} kg${t.createdBy?.name ? ` · ${t.createdBy.name}` : ''}`}
+      footer={`${t.transactionId}, ${fmtDate(t.date)}, ${t.quantity.toLocaleString()} kg${t.createdBy?.name ? `, by ${t.createdBy.name}` : ''}`}
     />
   );
 
@@ -818,10 +830,10 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
         <PanelButton icon={<ListFilter size={15} />} count={activeFilterCount} aria-label="Filter transactions">Filter</PanelButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-[min(92vw,42rem)] overflow-hidden p-0">
-        <div className="border-b border-[#e5e7eb] p-1.5">
-          <DropdownMenuItem onSelect={() => { setCommodityFilter('all'); setStatusFilter('all'); }} disabled={activeFilterCount === 0} className="w-full justify-center font-semibold text-[#1a6b30]">Clear filters</DropdownMenuItem>
+        <div className="border-b border-[var(--line)] p-1.5">
+          <DropdownMenuItem onSelect={() => { setCommodityFilter('all'); setStatusFilter('all'); }} disabled={activeFilterCount === 0} className="w-full justify-center font-semibold text-[var(--accent)]">Clear filters</DropdownMenuItem>
         </div>
-        <div className="grid grid-cols-2 divide-x divide-[#e5e7eb]">
+        <div className="grid grid-cols-2 divide-x divide-[var(--line)]">
           <div className="max-h-[min(70vh,34rem)] overflow-y-auto p-1.5"><DropdownMenuLabel>Commodity</DropdownMenuLabel><DropdownMenuRadioGroup value={commodityFilter} onValueChange={setCommodityFilter}><DropdownMenuRadioItem value="all">All Commodities</DropdownMenuRadioItem>{commodities.map(c => <DropdownMenuRadioItem key={c.key} value={c.key} className="whitespace-normal"><span className="mr-2 inline-flex shrink-0 items-center">{c.icon}</span>{c.label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></div>
           <div className="max-h-[min(70vh,34rem)] overflow-y-auto p-1.5"><DropdownMenuLabel>Status</DropdownMenuLabel><DropdownMenuRadioGroup value={statusFilter} onValueChange={setStatusFilter}>{TRANSACTION_STATUSES.map(status => <DropdownMenuRadioItem key={status} value={status}>{statusLabel(status)}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></div>
         </div>
@@ -836,35 +848,17 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
         <Button
           size="lg"
           onClick={() => setShowModal(true)}
-          className="h-9 gap-1.5 rounded-lg bg-[#1a6b30] px-4 text-[13px] font-semibold text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] hover:bg-[#155a28] focus-visible:ring-[#1a6b30]/25"
+          className="h-11 gap-2 rounded-md bg-[var(--accent)] px-4 text-[14px] font-semibold text-white hover:bg-[var(--accent-hover)] active:translate-y-px"
         >
           <Plus size={15} />
-          <Tooltip text="Record a new trade — buying or selling a commodity between markets"><span>New Transaction</span></Tooltip>
+          <span>Record a trade</span>
         </Button>
       </header>
 
-      <StatGrid>
+      <StatGrid hasLead>
         <StatCard
-          label={<Tooltip text="The total number of trades recorded across all markets"><span>Total Transactions</span></Tooltip>}
-          icon={<ArrowLeftRight size={15} />}
-          value={stats?.total || 0}
-          delta={countTrend.delta}
-          series={countTrend.series}
-          note="All time"
-          loading={loading}
-        />
-        <StatCard
-          label={<Tooltip text="The total weight of all goods traded, in kilograms"><span>Total Volume</span></Tooltip>}
-          icon={<Package size={15} />}
-          value={totalVolume}
-          suffix="kg"
-          compact={isMobile}
-          delta={volumeTrend.delta}
-          series={volumeTrend.series}
-          loading={loading}
-        />
-        <StatCard
-          label={<Tooltip text="The total money value of all trades combined"><span>Total Value</span></Tooltip>}
+          lead
+          label={<Tooltip text="The money value of every trade recorded, added together"><span>Total value</span></Tooltip>}
           icon={<Wallet size={15} />}
           value={toUsd(totalValue)}
           prefix={currency === 'USD' ? '$' : 'UGX'}
@@ -874,17 +868,36 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
           loading={loading}
         />
         <StatCard
-          label={<Tooltip text="Trades that have been agreed but not yet completed or delivered"><span>Pending</span></Tooltip>}
+          label={<Tooltip text="The total weight of goods traded, in kilograms"><span>Volume</span></Tooltip>}
+          icon={<Package size={15} />}
+          value={totalVolume}
+          suffix="kg"
+          compact={isMobile}
+          delta={volumeTrend.delta}
+          series={volumeTrend.series}
+          loading={loading}
+        />
+        <StatCard
+          label={<Tooltip text="The number of trades recorded across all markets"><span>Trades</span></Tooltip>}
+          icon={<ArrowLeftRight size={15} />}
+          value={stats?.total || 0}
+          delta={countTrend.delta}
+          series={countTrend.series}
+          note="All time"
+          loading={loading}
+        />
+        <StatCard
+          label={<Tooltip text="Trades agreed but not yet delivered or confirmed"><span>Awaiting confirmation</span></Tooltip>}
           icon={<Clock size={15} />}
           value={stats?.pending || 0}
-          note="Awaiting confirmation"
+          note="Agreed, not yet delivered"
           invert
           loading={loading}
         />
       </StatGrid>
 
       {error && (
-        <div style={{ backgroundColor: '#fef2f2', color: '#dc2626', padding: 12, borderRadius: 8, fontSize: 12, border: '1px solid #fee2e2' }}>{error}</div>
+        <div style={{ backgroundColor: 'var(--danger-tint)', color: 'var(--danger)', padding: 12, borderRadius: 8, fontSize: 12, border: '1px solid var(--danger-tint)' }}>{error}</div>
       )}
 
       <ListPanel
@@ -955,10 +968,10 @@ function TransactionDetailsModal({ txn, fmtAmount, fmtDate, onClose }) {
         <span className="inline-flex flex-wrap items-center gap-2">
           <span>{name}</span>
           {user.phoneE164 && (
-            <span className="font-mono text-[11px] text-[#6b7280] normal-case">{user.phoneE164}</span>
+            <span className="font-mono text-[12px] text-[var(--text-subtle)]">{user.phoneE164}</span>
           )}
           {user.role && user.role !== 'farmer' && (
-            <span className="rounded-sm bg-[#e6f2ea] px-1.5 py-[1px] text-[9px] font-semibold uppercase tracking-[0.05em] text-[#0d3b1a]">
+            <span className="rounded-sm bg-[var(--accent-tint)] px-1.5 py-[1px] text-[12px] font-semibold text-[var(--ink)]">
               {user.role}
             </span>
           )}
@@ -970,7 +983,7 @@ function TransactionDetailsModal({ txn, fmtAmount, fmtDate, onClose }) {
         <span>{name}</span>
         <span
           title="No user record linked to this name. Add a phone number to link them."
-          className="rounded-sm bg-[#fef3c7] px-1.5 py-[1px] text-[9px] font-semibold uppercase tracking-[0.05em] text-[#92400e] normal-case"
+          className="rounded-sm bg-[var(--notice-tint)] px-1.5 py-[1px] text-[12px] font-semibold text-[var(--notice)]"
         >
           Unlinked
         </span>
@@ -983,7 +996,7 @@ function TransactionDetailsModal({ txn, fmtAmount, fmtDate, onClose }) {
     ['Type', txn.type],
     ['Commodity', comm?.label || txn.commodity],
     ['Quantity', `${txn.quantity?.toLocaleString()} kg`],
-    ['Unit Price', `${fmtAmount(txn.unitPrice)}/kg`],
+    ['Unit price', `${fmtAmount(txn.unitPrice)}/kg`],
     ['Total', fmtAmount(txn.totalAmount)],
     ['From', txn.fromMarket?.name || '—'],
     ['To', txn.toMarket?.name || '—'],
@@ -991,52 +1004,52 @@ function TransactionDetailsModal({ txn, fmtAmount, fmtDate, onClose }) {
     ['Seller', partyCell(txn.seller, txn.sellerUser)],
     ['Status', txn.status?.replace('_', ' ')],
     ['Added by', txn.createdBy ? (
-      <span className="inline-flex flex-wrap items-center gap-2 normal-case">
+      <span className="inline-flex flex-wrap items-center gap-2">
         <span>{txn.createdBy.name}</span>
         {txn.createdBy.role && (
-          <span className="rounded-sm bg-[#e6f2ea] px-1.5 py-[1px] text-[9px] font-semibold uppercase tracking-[0.05em] text-[#0d3b1a]">
+          <span className="rounded-sm bg-[var(--accent-tint)] px-1.5 py-[1px] text-[12px] font-semibold text-[var(--ink)]">
             {txn.createdBy.role}
           </span>
         )}
       </span>
-    ) : <span className="normal-case text-[#9ca3af]">System</span>],
+    ) : <span className="normal-case text-[var(--text-subtle)]">System</span>],
   ];
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="!max-w-[480px] max-h-[90vh] overflow-y-auto border-none bg-transparent p-0 shadow-none ring-0">
-        <Card className="overflow-hidden rounded-xl border border-[#e5e7eb] bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)]">
-          <CardHeader className="space-y-1 border-b border-[#f3f4f6] px-6 pt-5 pb-4">
-            <DialogTitle className="text-[17px] font-bold tracking-[-0.015em] text-[#0f172a]">Transaction Details</DialogTitle>
-            <DialogDescription className="text-xs text-[#6b7280]">
+        <Card className="overflow-hidden rounded-xl border border-[var(--line)] bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)]">
+          <CardHeader className="space-y-1 border-b border-[var(--surface-sunk)] px-6 pt-5 pb-4">
+            <DialogTitle className="text-[18px] font-semibold tracking-[-0.015em] text-[var(--text)]">Transaction details</DialogTitle>
+            <DialogDescription className="text-xs text-[var(--text-subtle)]">
               {txn.transactionId}
             </DialogDescription>
           </CardHeader>
           <CardContent className="p-0">
-            <dl className="divide-y divide-[#f3f4f6]">
+            <dl className="divide-y divide-[var(--surface-sunk)]">
               {rows.map(([label, value]) => (
                 <div key={label} className="grid grid-cols-[110px_1fr] gap-4 px-6 py-2.5">
-                  <dt className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[#6b7280]">{label}</dt>
-                  <dd className="text-[13px] font-medium capitalize text-[#111827]">{value}</dd>
+                  <dt className="text-[12px] font-semibold text-[var(--text-subtle)]">{label}</dt>
+                  <dd className="text-[13px] font-normal capitalize text-[var(--text)]">{value}</dd>
                 </div>
               ))}
               {txn.notes && (
                 <div className="grid grid-cols-[110px_1fr] gap-4 px-6 py-2.5">
-                  <dt className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[#6b7280]">Notes</dt>
-                  <dd className="text-[13px] text-[#374151]">{txn.notes}</dd>
+                  <dt className="text-[12px] font-semibold text-[var(--text-subtle)]">Notes</dt>
+                  <dd className="text-[13px] text-[var(--text-muted)]">{txn.notes}</dd>
                 </div>
               )}
             </dl>
             {((txn.buyer && !txn.buyerUser) || (txn.seller && !txn.sellerUser)) && (
-              <div className="mx-6 mb-4 rounded-md border border-[#fde68a] bg-[#fffbeb] px-3 py-2.5 text-[11px] leading-relaxed text-[#92400e]">
-                <span className="mr-1 font-semibold uppercase tracking-[0.05em]">Unlinked</span>
+              <div className="mx-6 mb-4 rounded-md border border-[var(--notice-tint)] bg-[var(--notice-tint)] px-3 py-2.5 text-[12px] leading-relaxed text-[var(--notice)]">
+                <span className="mr-1 font-semibold">Unlinked</span>
                 means the name was recorded on this transaction but no user record exists in the platform yet — the phone number wasn&apos;t supplied at the time. To link them, edit this transaction and add the person&apos;s phone number in the buyer or seller block; a farmer user will be created (or matched to an existing phone) and attached to this trade.
               </div>
             )}
-            <div className="flex justify-end border-t border-[#f3f4f6] px-6 py-4">
+            <div className="flex justify-end border-t border-[var(--surface-sunk)] px-6 py-4">
               <Button
                 variant="outline"
                 onClick={onClose}
-                className="h-9 rounded-lg border-[#e5e7eb] bg-white px-4 text-[13px] font-medium text-[#374151] hover:bg-[#f9fafb] hover:text-[#111827]"
+                className="h-9 rounded-lg border-[var(--line)] bg-white px-4 text-[13px] font-normal text-[var(--text-muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]"
               >
                 Close
               </Button>
@@ -1052,10 +1065,10 @@ function DeleteConfirmModal({ txn, saving, onCancel, onConfirm }) {
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
       <DialogContent className="!max-w-[400px] border-none bg-transparent p-0 shadow-none ring-0">
-        <Card className="overflow-hidden rounded-xl border border-[#e5e7eb] bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)]">
-          <CardHeader className="space-y-1 border-b border-[#f3f4f6] px-6 pt-5 pb-4">
-            <DialogTitle className="text-[17px] font-bold tracking-[-0.015em] text-[#0f172a]">Delete transaction?</DialogTitle>
-            <DialogDescription className="text-xs text-[#6b7280]">
+        <Card className="overflow-hidden rounded-xl border border-[var(--line)] bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)]">
+          <CardHeader className="space-y-1 border-b border-[var(--surface-sunk)] px-6 pt-5 pb-4">
+            <DialogTitle className="text-[18px] font-semibold tracking-[-0.015em] text-[var(--text)]">Delete transaction?</DialogTitle>
+            <DialogDescription className="text-xs text-[var(--text-subtle)]">
               {txn.transactionId} will be permanently removed along with any linked payment records. This cannot be undone.
             </DialogDescription>
           </CardHeader>
@@ -1064,14 +1077,14 @@ function DeleteConfirmModal({ txn, saving, onCancel, onConfirm }) {
               variant="outline"
               onClick={onCancel}
               disabled={saving}
-              className="h-9 rounded-lg border-[#e5e7eb] bg-white px-4 text-[13px] font-medium text-[#374151] hover:bg-[#f9fafb] hover:text-[#111827]"
+              className="h-9 rounded-lg border-[var(--line)] bg-white px-4 text-[13px] font-normal text-[var(--text-muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]"
             >
               Cancel
             </Button>
             <Button
               onClick={onConfirm}
               disabled={saving}
-              className="h-9 rounded-lg bg-[#dc2626] px-5 text-[13px] font-semibold text-white hover:bg-[#b91c1c] focus-visible:ring-[#dc2626]/25"
+              className="h-9 rounded-lg bg-[var(--danger)] px-5 text-[13px] font-semibold text-white hover:bg-[var(--danger)] focus-visible:ring-[var(--danger)]/25"
             >
               {saving ? 'Deleting…' : 'Delete'}
             </Button>

@@ -16,20 +16,20 @@ import * as usersApi from '../api/users.js';
 import PhoneInput from './PhoneInput.jsx';
 
 const ROLE_LABELS = {
-  admin:   { label: 'Admin',       color: '#1f8a3e', bg: '#e6f2ea' },
-  staff:   { label: 'Team Member', color: '#7c3aed', bg: '#ede9fe' },
-  farmer:  { label: 'Farmer',      color: '#d97706', bg: '#fef3c7' },
-  broker:  { label: 'Broker',      color: '#0284c7', bg: '#e0f2fe' },
-  coordinator: { label: 'Farmer Coordinator', color: '#0f766e', bg: '#ccfbf1' },
+  admin:   { label: 'Admin',       color: 'var(--text-muted)', bg: 'var(--surface-sunk)' },
+  staff:   { label: 'Team member', color: 'var(--text-muted)', bg: 'var(--surface-sunk)' },
+  farmer:  { label: 'Farmer',      color: 'var(--text-muted)', bg: 'var(--surface-sunk)' },
+  broker:  { label: 'Broker',      color: 'var(--text-muted)', bg: 'var(--surface-sunk)' },
+  coordinator: { label: 'Farmer coordinator', color: 'var(--text-muted)', bg: 'var(--surface-sunk)' },
 };
 
 const CATEGORIES = [
-  { key: 'all',     label: 'All Users'    },
+  { key: 'all',     label: 'Everyone' },
   { key: 'admin',   label: 'Admins'       },
-  { key: 'staff',   label: 'Team Members' },
+  { key: 'staff',   label: 'Team members' },
   { key: 'farmer',  label: 'Farmers'      },
   { key: 'broker',  label: 'Brokers'      },
-  { key: 'coordinator', label: 'Farmer Coordinators' },
+  { key: 'coordinator', label: 'Farmer coordinators' },
 ];
 
 const PERMISSIONS = [
@@ -38,16 +38,16 @@ const PERMISSIONS = [
   { key: 'canViewPayments',      label: 'View Payments'      },
   { key: 'canViewReports',       label: 'View Reports'       },
   { key: 'canViewStatements',    label: 'View Statements'    },
-  { key: 'canAddUsers',          label: 'Add Users'          },
+  { key: 'canAddUsers',          label: 'Add users' },
   { key: 'canManageCommodities', label: 'Manage Commodities' },
   { key: 'canManageTransactions', label: 'Change Transactions on WhatsApp' },
 ];
 
 function RoleBadge({ role }) {
-  const cfg = ROLE_LABELS[role] || { label: role, color: '#6b7280', bg: '#f3f4f6' };
+  const cfg = ROLE_LABELS[role] || { label: role, color: 'var(--text-subtle)', bg: 'var(--surface-sunk)' };
   return (
     <span style={{
-      fontSize: 10, fontWeight: 600, letterSpacing: '0.04em',
+      fontSize: 12, fontWeight: 600,
       color: cfg.color, background: cfg.bg,
       padding: '2px 7px', borderRadius: 4, textTransform: 'capitalize',
     }}>
@@ -63,9 +63,9 @@ function Avatar({ name, size = 32 }) {
   return (
     <div style={{
       width: size, height: size, borderRadius: 8, flexShrink: 0,
-      background: '#1f8a3e', color: '#fff',
+      background: 'var(--accent)', color: 'var(--text-on-accent)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontSize: size * 0.35, fontWeight: 700,
+      fontSize: size * 0.35, fontWeight: 600,
     }}>
       {initials}
     </div>
@@ -82,20 +82,20 @@ function PermissionToggle({ label, checked, onChange, disabled }) {
         onClick={disabled ? undefined : () => onChange(!checked)}
         style={{
           width: 32, height: 18, borderRadius: 9,
-          background: checked ? '#1f8a3e' : '#d1d5db',
+          background: checked ? 'var(--accent)' : 'var(--line)',
           position: 'relative', cursor: disabled ? 'default' : 'pointer',
           transition: 'background 0.2s ease', flexShrink: 0,
         }}
       >
         <div style={{
-          width: 14, height: 14, borderRadius: '50%', background: '#fff',
+          width: 14, height: 14, borderRadius: '50%', background: 'var(--surface)',
           position: 'absolute', top: 2,
           left: checked ? 16 : 2,
           transition: 'left 0.2s ease',
           boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
         }} />
       </div>
-      <span style={{ fontSize: 11, color: '#374151', userSelect: 'none' }}>{label}</span>
+      <span style={{ fontSize: 12, color: 'var(--text-muted)', userSelect: 'none' }}>{label}</span>
     </label>
   );
 }
@@ -119,7 +119,7 @@ function UserRow({ user, isAdmin, onDelete, onUpdatePermissions, onEdit }) {
 
   return (
     <div style={{
-      borderBottom: '1px solid #f3f4f6',
+      borderBottom: '1px solid var(--surface-sunk)',
       transition: 'background 0.1s ease',
     }}>
       <div
@@ -127,23 +127,35 @@ function UserRow({ user, isAdmin, onDelete, onUpdatePermissions, onEdit }) {
           display: 'flex', alignItems: 'center', gap: 12,
           padding: '12px 20px', cursor: 'default',
         }}
-        onMouseEnter={e => e.currentTarget.style.background = '#fafafa'}
+        onMouseEnter={e => e.currentTarget.style.background = 'var(--bg)'}
         onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
       >
         <Avatar name={user.name} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: '#111827' }}>{user.name}</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{user.name}</span>
             <RoleBadge role={user.role} />
-            {!user.active && (
-              <span style={{ fontSize: 9, fontWeight: 600, color: '#dc2626', background: '#fee2e2', padding: '1px 5px', borderRadius: 3 }}>
-                INACTIVE
+            {user.blocked ? (
+              <span title="Blocked by the team: the WhatsApp bot ignores them and they can't log in" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-on-accent)', background: 'var(--danger)', padding: '1px 6px', borderRadius: 3 }}>
+                Blocked
+              </span>
+            ) : !user.active && (
+              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--danger)', background: 'var(--danger-tint)', padding: '1px 5px', borderRadius: 3 }}>
+                Inactive
+              </span>
+            )}
+            {user.signupChannel === 'whatsapp' && (
+              <span title="Signed up on their own through the WhatsApp bot" style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-muted)', background: 'var(--surface-sunk)', padding: '1px 6px', borderRadius: 3 }}>
+                Joined on WhatsApp
               </span>
             )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
-            <Phone className="h-3 w-3" style={{ color: '#9ca3af' }} />
-            <span style={{ fontSize: 11, color: '#6b7280', fontFamily: 'var(--font-mono)' }}>{user.phoneE164}</span>
+            <Phone className="h-3 w-3" style={{ color: 'var(--text-subtle)' }} />
+            <span style={{ fontSize: 12, color: 'var(--text-subtle)', fontFamily: 'var(--font-mono)' }}>{user.phoneE164}</span>
+            {user.location && (
+              <span style={{ fontSize: 12, color: 'var(--text-subtle)' }}>, {user.location}</span>
+            )}
           </div>
         </div>
 
@@ -155,8 +167,8 @@ function UserRow({ user, isAdmin, onDelete, onUpdatePermissions, onEdit }) {
               style={{
                 display: 'flex', alignItems: 'center', gap: 4,
                 padding: '4px 8px', borderRadius: 6,
-                border: '1px solid #e5e7eb', background: '#fff',
-                fontSize: 10, fontWeight: 500, color: '#374151', cursor: 'pointer',
+                border: '1px solid var(--line)', background: 'var(--surface)',
+                fontSize: 12, fontWeight: 400, color: 'var(--text-muted)', cursor: 'pointer',
               }}
             >
               Permissions
@@ -173,12 +185,12 @@ function UserRow({ user, isAdmin, onDelete, onUpdatePermissions, onEdit }) {
                 title="Edit user"
                 style={{
                   width: 28, height: 28, borderRadius: 6,
-                  border: '1px solid #e5e7eb', background: '#fff',
+                  border: '1px solid var(--line)', background: 'var(--surface)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  cursor: 'pointer', color: '#6b7280',
+                  cursor: 'pointer', color: 'var(--text-subtle)',
                 }}
-                onMouseEnter={e => { e.currentTarget.style.borderColor = '#1f8a3e'; e.currentTarget.style.color = '#1f8a3e'; }}
-                onMouseLeave={e => { e.currentTarget.style.borderColor = '#e5e7eb'; e.currentTarget.style.color = '#6b7280'; }}
+                onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--accent)'; e.currentTarget.style.color = 'var(--accent)'; }}
+                onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--line)'; e.currentTarget.style.color = 'var(--text-subtle)'; }}
               >
                 <Pencil className="h-3 w-3" />
               </button>
@@ -187,12 +199,12 @@ function UserRow({ user, isAdmin, onDelete, onUpdatePermissions, onEdit }) {
                 title="Remove user"
                 style={{
                   width: 28, height: 28, borderRadius: 6,
-                  border: '1px solid #e5e7eb', background: '#fff',
+                  border: '1px solid var(--line)', background: 'var(--surface)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  cursor: 'pointer', color: '#6b7280',
+                  cursor: 'pointer', color: 'var(--text-subtle)',
                 }}
-                onMouseEnter={e => { e.currentTarget.style.borderColor = '#dc2626'; e.currentTarget.style.color = '#dc2626'; }}
-                onMouseLeave={e => { e.currentTarget.style.borderColor = '#e5e7eb'; e.currentTarget.style.color = '#6b7280'; }}
+                onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--danger)'; e.currentTarget.style.color = 'var(--danger)'; }}
+                onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--line)'; e.currentTarget.style.color = 'var(--text-subtle)'; }}
               >
                 <Trash2 className="h-3 w-3" />
               </button>
@@ -206,12 +218,12 @@ function UserRow({ user, isAdmin, onDelete, onUpdatePermissions, onEdit }) {
         <div style={{
           margin: '0 20px 12px',
           padding: '12px 16px',
-          background: '#f9fafb',
+          background: 'var(--bg)',
           borderRadius: 8,
-          border: '1px solid #f0f0f0',
+          border: '1px solid var(--line-soft)',
         }}>
-          <div style={{ fontSize: 10, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 10 }}>
-            Permissions {saving && <span style={{ color: '#1f8a3e' }}>— saving…</span>}
+          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-subtle)', marginBottom: 10 }}>
+            Permissions {saving && <span style={{ color: 'var(--text-subtle)', fontWeight: 400 }}>(saving…)</span>}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '8px 24px' }}>
             {PERMISSIONS.map(p => (
@@ -268,34 +280,34 @@ function AddUserModal({ onClose, onSave, defaultRole }) {
   };
 
   const inputStyle = {
-    width: '100%', padding: '8px 10px', border: '1px solid #e5e7eb',
-    borderRadius: 6, fontSize: 12, fontFamily: 'inherit', outline: 'none',
-    color: '#111827', background: '#fff', boxSizing: 'border-box',
+    width: '100%', minHeight: 40, padding: '8px 10px', border: '1px solid var(--line-field)',
+    borderRadius: 6, fontSize: 14, fontFamily: 'inherit',
+    color: 'var(--text)', background: 'var(--surface)', boxSizing: 'border-box',
   };
-  const labelStyle = { fontSize: 11, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 };
+  const labelStyle = { fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 };
 
   return (
     <div
       style={{
         position: 'fixed', inset: 0, zIndex: 2000,
-        background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(3px)',
+        background: 'rgba(0,0,0,0.45)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: 20,
       }}
       onClick={e => e.target === e.currentTarget && onClose()}
     >
       <div style={{
-        background: '#fff', borderRadius: 12, width: '100%', maxWidth: 460,
-        boxShadow: '0 20px 60px rgba(0,0,0,0.2)',
+        background: 'var(--surface)', borderRadius: 12, width: '100%', maxWidth: 460,
+        boxShadow: 'var(--shadow-lg)',
         display: 'flex', flexDirection: 'column', maxHeight: '90vh', overflow: 'hidden',
       }}>
         {/* Header */}
-        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid #f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid var(--surface-sunk)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>Add User</div>
-            <div style={{ fontSize: 11, color: '#6b7280', marginTop: 1 }}>Add a new user to the platform</div>
+            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>Add User</div>
+            <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 1 }}>Add a new user to the platform</div>
           </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af', display: 'flex' }}>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-subtle)', display: 'flex' }}>
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -333,7 +345,7 @@ function AddUserModal({ onClose, onSave, defaultRole }) {
               <option value="coordinator">Farmer Coordinator — manages their farmer networks</option>
             </select>
             {form.role === 'coordinator' && (
-              <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 4 }}>
                 Signs in with a WhatsApp code. They see the farmer networks where this phone number is the contact person or one of the farmers.
               </div>
             )}
@@ -358,16 +370,16 @@ function AddUserModal({ onClose, onSave, defaultRole }) {
                   style={{
                     position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
                     background: 'none', border: 'none', cursor: 'pointer',
-                    color: '#9ca3af', display: 'flex', alignItems: 'center', padding: 2,
+                    color: 'var(--text-subtle)', display: 'flex', alignItems: 'center', padding: 2,
                     transition: 'color 0.15s',
                   }}
-                  onMouseEnter={e => e.currentTarget.style.color = '#374151'}
-                  onMouseLeave={e => e.currentTarget.style.color = '#9ca3af'}
+                  onMouseEnter={e => e.currentTarget.style.color = 'var(--text-muted)'}
+                  onMouseLeave={e => e.currentTarget.style.color = 'var(--text-subtle)'}
                 >
                   <EyeIcon open={revealPassword} />
                 </button>
               </div>
-              <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 4 }}>
                 This user will log in with their phone number and this password.
               </div>
             </div>
@@ -375,8 +387,8 @@ function AddUserModal({ onClose, onSave, defaultRole }) {
 
           {form.role === 'staff' && (
             <div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#374151', marginBottom: 8 }}>Initial Permissions</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', background: '#f9fafb', borderRadius: 8, border: '1px solid #f0f0f0' }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 8 }}>Initial Permissions</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--line-soft)' }}>
                 {PERMISSIONS.map(p => (
                   <PermissionToggle
                     key={p.key}
@@ -390,7 +402,7 @@ function AddUserModal({ onClose, onSave, defaultRole }) {
           )}
 
           {error && (
-            <div style={{ fontSize: 11, color: '#dc2626', padding: '8px 10px', background: '#fee2e2', borderRadius: 6 }}>
+            <div style={{ fontSize: 12, color: 'var(--danger)', padding: '8px 10px', background: 'var(--danger-tint)', borderRadius: 6 }}>
               {error}
             </div>
           )}
@@ -398,13 +410,13 @@ function AddUserModal({ onClose, onSave, defaultRole }) {
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', paddingTop: 4 }}>
             <button
               type="button" onClick={onClose}
-              style={{ padding: '8px 16px', border: '1px solid #e5e7eb', borderRadius: 6, background: '#fff', fontSize: 12, fontWeight: 500, cursor: 'pointer', color: '#374151', fontFamily: 'inherit' }}
+              style={{ padding: '8px 16px', border: '1px solid var(--line)', borderRadius: 6, background: 'var(--surface)', fontSize: 12, fontWeight: 400, cursor: 'pointer', color: 'var(--text-muted)', fontFamily: 'inherit' }}
             >
               Cancel
             </button>
             <button
               type="submit" disabled={saving}
-              style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: saving ? '#9ca3af' : '#1f8a3e', color: '#fff', fontSize: 12, fontWeight: 600, cursor: saving ? 'default' : 'pointer', fontFamily: 'inherit' }}
+              style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: saving ? 'var(--text-subtle)' : 'var(--accent)', color: 'var(--text-on-accent)', fontSize: 12, fontWeight: 600, cursor: saving ? 'default' : 'pointer', fontFamily: 'inherit' }}
             >
               {saving ? 'Adding…' : 'Add User'}
             </button>
@@ -415,8 +427,25 @@ function AddUserModal({ onClose, onSave, defaultRole }) {
   );
 }
 
-function EditUserModal({ user, onClose, onSave }) {
-  const [form, setForm] = useState({ name: user.name, active: user.active });
+// The toggle sits inside a <label>, so clicking the text flips it too.
+function Switch({ on, onToggle, color = 'var(--accent)', label }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={onToggle}
+      style={{ width: 32, height: 18, padding: 0, border: 0, borderRadius: 9, background: on ? color : 'var(--line-field)', position: 'relative', cursor: 'pointer', transition: 'background var(--dur-fast) var(--ease)', flexShrink: 0 }}
+    >
+      <span style={{ display: 'block', width: 14, height: 14, borderRadius: '50%', background: 'var(--surface)', position: 'absolute', top: 2, left: on ? 16 : 2, transition: 'left var(--dur-fast) var(--ease)', boxShadow: 'var(--shadow-sm)' }} />
+    </button>
+  );
+}
+
+function EditUserModal({ user, currentUser, onClose, onSave }) {
+  const [form, setForm] = useState({ name: user.name, active: user.active, blocked: !!user.blocked });
+  const isSelf = currentUser?._id === user._id || currentUser?.id === user._id;
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -425,7 +454,7 @@ function EditUserModal({ user, onClose, onSave }) {
     setError('');
     setSaving(true);
     try {
-      await onSave(user._id, { name: form.name.trim(), active: form.active });
+      await onSave(user._id, { name: form.name.trim(), active: form.active, blocked: form.blocked });
       onClose();
     } catch (err) {
       setError(err.message || 'Failed to update user');
@@ -435,26 +464,26 @@ function EditUserModal({ user, onClose, onSave }) {
   };
 
   const inputStyle = {
-    width: '100%', padding: '8px 10px', border: '1px solid #e5e7eb',
-    borderRadius: 6, fontSize: 12, fontFamily: 'inherit', outline: 'none',
-    color: '#111827', background: '#fff', boxSizing: 'border-box',
+    width: '100%', minHeight: 40, padding: '8px 10px', border: '1px solid var(--line-field)',
+    borderRadius: 6, fontSize: 14, fontFamily: 'inherit',
+    color: 'var(--text)', background: 'var(--surface)', boxSizing: 'border-box',
   };
 
   return (
     <div
-      style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(3px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
+      style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
       onClick={e => e.target === e.currentTarget && onClose()}
     >
-      <div style={{ background: '#fff', borderRadius: 12, width: '100%', maxWidth: 380, boxShadow: '0 20px 60px rgba(0,0,0,0.2)' }}>
-        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid #f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>Edit User</div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af' }}>
+      <div style={{ background: 'var(--surface)', borderRadius: 12, width: '100%', maxWidth: 380, boxShadow: 'var(--shadow-lg)' }}>
+        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid var(--surface-sunk)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>Edit User</div>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-subtle)' }}>
             <X className="h-4 w-4" />
           </button>
         </div>
         <form onSubmit={handleSubmit} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>
-            <label style={{ fontSize: 11, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Full Name</label>
+            <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Full Name</label>
             <input
               style={inputStyle} required
               value={form.name}
@@ -462,18 +491,24 @@ function EditUserModal({ user, onClose, onSave }) {
             />
           </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-            <div
-              onClick={() => setForm(f => ({ ...f, active: !f.active }))}
-              style={{ width: 32, height: 18, borderRadius: 9, background: form.active ? '#1f8a3e' : '#d1d5db', position: 'relative', cursor: 'pointer', transition: 'background 0.2s ease', flexShrink: 0 }}
-            >
-              <div style={{ width: 14, height: 14, borderRadius: '50%', background: '#fff', position: 'absolute', top: 2, left: form.active ? 16 : 2, transition: 'left 0.2s ease', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
-            </div>
-            <span style={{ fontSize: 12, color: '#374151' }}>Account active</span>
+            <Switch label="Account active" on={form.active} onToggle={() => setForm(f => ({ ...f, active: !f.active }))} />
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Account active</span>
           </label>
-          {error && <div style={{ fontSize: 11, color: '#dc2626', padding: '8px 10px', background: '#fee2e2', borderRadius: 6 }}>{error}</div>}
+          {!isSelf && (
+            <div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <Switch label="Blocked" on={form.blocked} color="var(--danger)" onToggle={() => setForm(f => ({ ...f, blocked: !f.blocked }))} />
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Blocked</span>
+              </label>
+              <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 4, marginLeft: 40, lineHeight: 1.5 }}>
+                The WhatsApp bot ignores a blocked user and they can’t log in. Unlike STOP, they can’t undo it themselves.
+              </div>
+            </div>
+          )}
+          {error && <div style={{ fontSize: 12, color: 'var(--danger)', padding: '8px 10px', background: 'var(--danger-tint)', borderRadius: 6 }}>{error}</div>}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-            <button type="button" onClick={onClose} style={{ padding: '8px 16px', border: '1px solid #e5e7eb', borderRadius: 6, background: '#fff', fontSize: 12, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
-            <button type="submit" disabled={saving} style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: saving ? '#9ca3af' : '#1f8a3e', color: '#fff', fontSize: 12, fontWeight: 600, cursor: saving ? 'default' : 'pointer', fontFamily: 'inherit' }}>
+            <button type="button" onClick={onClose} style={{ padding: '8px 16px', border: '1px solid var(--line)', borderRadius: 6, background: 'var(--surface)', fontSize: 12, fontWeight: 400, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
+            <button type="submit" disabled={saving} style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: saving ? 'var(--text-subtle)' : 'var(--accent)', color: 'var(--text-on-accent)', fontSize: 12, fontWeight: 600, cursor: saving ? 'default' : 'pointer', fontFamily: 'inherit' }}>
               {saving ? 'Saving…' : 'Save'}
             </button>
           </div>
@@ -487,23 +522,23 @@ function ConfirmDeleteModal({ user, onClose, onConfirm }) {
   const [deleting, setDeleting] = useState(false);
   return (
     <div
-      style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(3px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
+      style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
       onClick={e => e.target === e.currentTarget && onClose()}
     >
-      <div style={{ background: '#fff', borderRadius: 12, width: '100%', maxWidth: 360, boxShadow: '0 20px 60px rgba(0,0,0,0.2)', padding: 24 }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: '#111827', marginBottom: 8 }}>Remove User</div>
-        <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 20 }}>
+      <div style={{ background: 'var(--surface)', borderRadius: 12, width: '100%', maxWidth: 360, boxShadow: 'var(--shadow-lg)', padding: 24 }}>
+        <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: 8 }}>Remove User</div>
+        <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginBottom: 20 }}>
           Are you sure you want to remove <strong>{user.name}</strong> from the platform? This cannot be undone.
         </div>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button onClick={onClose} style={{ padding: '8px 16px', border: '1px solid #e5e7eb', borderRadius: 6, background: '#fff', fontSize: 12, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
+          <button onClick={onClose} style={{ padding: '8px 16px', border: '1px solid var(--line)', borderRadius: 6, background: 'var(--surface)', fontSize: 12, fontWeight: 400, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
           <button
             disabled={deleting}
             onClick={async () => {
               setDeleting(true);
               try { await onConfirm(); onClose(); } finally { setDeleting(false); }
             }}
-            style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: deleting ? '#9ca3af' : '#dc2626', color: '#fff', fontSize: 12, fontWeight: 600, cursor: deleting ? 'default' : 'pointer', fontFamily: 'inherit' }}
+            style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: deleting ? 'var(--text-subtle)' : 'var(--danger)', color: 'var(--text-on-accent)', fontSize: 12, fontWeight: 600, cursor: deleting ? 'default' : 'pointer', fontFamily: 'inherit' }}
           >
             {deleting ? 'Removing…' : 'Remove'}
           </button>
@@ -574,66 +609,42 @@ export default function UsersView({ currentUser }) {
   const defaultRole = activeCategory !== 'all' ? activeCategory : 'farmer';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#fff', fontFamily: 'inherit' }}>
-      {/* Header */}
-      <div style={{ padding: '20px 24px 16px', borderBottom: '1px solid #f3f4f6', flexShrink: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 16 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--bg)', fontFamily: 'inherit' }}>
+      <header className="page-head">
+        <div className="page-head-row">
           <div>
-            <h1 style={{ fontSize: 16, fontWeight: 700, color: '#111827', margin: 0 }}>Users</h1>
-            <p style={{ fontSize: 11, color: '#6b7280', margin: '3px 0 0', maxWidth: 260 }}>
-              Manage platform users, team members, and their permissions
-            </p>
+            <h1 className="page-title">Users</h1>
+            <p className="page-lede">People who can log in, and what each of them can do.</p>
           </div>
           {isAdmin && (
-            <button
-              onClick={() => setShowAddModal(true)}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                padding: '8px 14px', borderRadius: 8, border: 'none',
-                background: '#1f8a3e', color: '#fff',
-                fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
-                whiteSpace: 'nowrap', flexShrink: 0,
-              }}
-            >
-              <Plus className="h-3 w-3" />
-              Add User
+            <button type="button" onClick={() => setShowAddModal(true)} className="btn-primary">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add a user
             </button>
           )}
         </div>
 
-        {/* Category tabs */}
-        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-          {CATEGORIES.map(cat => (
+        <div className="seg-tabs" role="tablist" aria-label="Filter">
+          {CATEGORIES.map(item => (
             <button
-              key={cat.key}
-              onClick={() => setActiveCategory(cat.key)}
-              style={{
-                padding: '5px 12px', borderRadius: 6, border: 'none', cursor: 'pointer',
-                fontSize: 11, fontWeight: activeCategory === cat.key ? 600 : 500,
-                background: activeCategory === cat.key ? '#0d3b1a' : '#f3f4f6',
-                color: activeCategory === cat.key ? '#fff' : '#374151',
-                fontFamily: 'inherit', transition: 'all 0.15s ease',
-                display: 'flex', alignItems: 'center', gap: 5,
-              }}
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={activeCategory === item.key}
+              onClick={() => setActiveCategory(item.key)}
+              className={`seg-tab${activeCategory === item.key ? ' is-active' : ''}`}
             >
-              {cat.label}
-              <span style={{
-                fontSize: 9, fontWeight: 700,
-                background: activeCategory === cat.key ? 'rgba(255,255,255,0.2)' : '#e5e7eb',
-                color: activeCategory === cat.key ? '#fff' : '#6b7280',
-                padding: '1px 5px', borderRadius: 3,
-              }}>
-                {counts[cat.key] ?? 0}
-              </span>
+              {item.label}
+              <span className="seg-tab-count">{counts[item.key] ?? 0}</span>
             </button>
           ))}
         </div>
-      </div>
+      </header>
 
       {/* Search */}
-      <div style={{ padding: '12px 24px', borderBottom: '1px solid #f3f4f6', flexShrink: 0 }}>
+      <div style={{ padding: '0 28px 16px', flexShrink: 0 }}>
         <div style={{ position: 'relative', maxWidth: 320 }}>
-          <svg style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', width: 13, height: 13, color: '#9ca3af' }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', width: 13, height: 13, color: 'var(--text-subtle)' }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
           <input
@@ -643,8 +654,8 @@ export default function UsersView({ currentUser }) {
             onChange={e => setSearch(e.target.value)}
             style={{
               width: '100%', paddingLeft: 30, paddingRight: 10, paddingTop: 7, paddingBottom: 7,
-              border: '1px solid #e5e7eb', borderRadius: 7, fontSize: 12, outline: 'none',
-              fontFamily: 'inherit', background: '#f9fafb', color: '#111827', boxSizing: 'border-box',
+              border: '1px solid var(--line-field)', borderRadius: 6, fontSize: 14, minHeight: 40,
+              fontFamily: 'inherit', background: 'var(--bg)', color: 'var(--text)', boxSizing: 'border-box',
             }}
           />
         </div>
@@ -653,18 +664,18 @@ export default function UsersView({ currentUser }) {
       {/* User list */}
       <div style={{ flex: 1, overflowY: 'auto' }}>
         {loading ? (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 60, color: '#9ca3af', gap: 10 }}>
-            <div style={{ width: 18, height: 18, border: '2px solid #e5e7eb', borderTopColor: '#1f8a3e', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 60, color: 'var(--text-subtle)', gap: 10 }}>
+            <div style={{ width: 18, height: 18, border: '2px solid var(--line)', borderTopColor: 'var(--accent)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
             <span style={{ fontSize: 12 }}>Loading users…</span>
             <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
           </div>
         ) : error ? (
-          <div style={{ padding: 40, textAlign: 'center', color: '#dc2626', fontSize: 12 }}>{error}</div>
+          <div style={{ padding: 40, textAlign: 'center', color: 'var(--danger)', fontSize: 12 }}>{error}</div>
         ) : filtered.length === 0 ? (
           <div style={{ padding: 60, textAlign: 'center' }}>
-            <Users className="h-8 w-8" style={{ color: '#d1d5db', margin: '0 auto 12px' }} />
-            <div style={{ fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 4 }}>No users found</div>
-            <div style={{ fontSize: 11, color: '#9ca3af' }}>
+            <Users className="h-8 w-8" style={{ color: 'var(--line)', margin: '0 auto 12px' }} />
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>No users found</div>
+            <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>
               {search ? 'Try a different search term' : isAdmin ? 'Add a user to get started' : 'No users in this category yet'}
             </div>
           </div>
@@ -693,6 +704,7 @@ export default function UsersView({ currentUser }) {
       {editUser && (
         <EditUserModal
           user={editUser}
+          currentUser={currentUser}
           onClose={() => setEditUser(null)}
           onSave={handleEdit}
         />

@@ -65,12 +65,12 @@ router.post(
   })
 );
 
-// PUT /api/users/:id — update user name, phone, active status, or permissions (admin only)
+// PUT /api/users/:id — update user name, phone, active/blocked status, or permissions (admin only)
 router.put(
   "/:id",
   requireRole("admin"),
   handler(async (req) => {
-    const { name, phoneE164, active, permissions, role } = req.body;
+    const { name, phoneE164, active, blocked, permissions, role } = req.body;
     const update = {};
     if (name !== undefined) update.name = name.trim();
     if (phoneE164 !== undefined) {
@@ -78,6 +78,12 @@ router.put(
       update.phoneE164 = phoneE164;
     }
     if (active !== undefined) update.active = Boolean(active);
+    if (blocked !== undefined) {
+      if (blocked && req.user._id.toString() === req.params.id) {
+        throw badRequest("You cannot block your own account");
+      }
+      update.blocked = Boolean(blocked);
+    }
     if (role !== undefined) {
       const validRoles = ["farmer", "broker", "staff", "admin", "coordinator"];
       if (!validRoles.includes(role)) throw badRequest("Invalid role");

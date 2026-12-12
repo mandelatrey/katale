@@ -9,47 +9,51 @@ import { useIsMobile } from '../hooks/use-mobile';
 // uses to view, add, edit and remove a network's farmers.
 
 const inputStyle = {
-  width: '100%', padding: '8px 10px', border: '1px solid #e5e7eb',
-  borderRadius: 6, fontSize: 12, fontFamily: 'inherit', outline: 'none',
-  color: '#111827', background: '#fff', boxSizing: 'border-box',
+  width: '100%', minHeight: 40, padding: '8px 10px', border: '1px solid var(--line-field)',
+  borderRadius: 6, fontSize: 14, fontFamily: 'inherit',
+  color: 'var(--text)', background: 'var(--surface)', boxSizing: 'border-box',
 };
-const headStyle = { fontSize: 9, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.07em' };
+const headStyle = { fontSize: 12, fontWeight: 600, color: 'var(--text-subtle)' };
 const iconButtonStyle = {
   width: 28, height: 28, borderRadius: 6,
-  border: '1px solid #e5e7eb', background: '#fff',
+  border: '1px solid var(--line)', background: 'var(--surface)',
   display: 'flex', alignItems: 'center', justifyContent: 'center',
-  cursor: 'pointer', color: '#6b7280', flexShrink: 0, padding: 0,
+  cursor: 'pointer', color: 'var(--text-subtle)', flexShrink: 0, padding: 0,
 };
 const primaryButton = (busy) => ({
   padding: '8px 16px', border: 'none', borderRadius: 6,
-  background: busy ? '#9ca3af' : '#1f8a3e', color: '#fff',
+  background: busy ? 'var(--text-subtle)' : 'var(--accent)', color: 'var(--text-on-accent)',
   fontSize: 12, fontWeight: 600, cursor: busy ? 'default' : 'pointer', fontFamily: 'inherit',
 });
 const secondaryButton = {
-  padding: '8px 16px', border: '1px solid #e5e7eb', borderRadius: 6, background: '#fff',
-  fontSize: 12, fontWeight: 500, cursor: 'pointer', color: '#374151', fontFamily: 'inherit',
+  padding: '8px 16px', border: '1px solid var(--line)', borderRadius: 6, background: 'var(--surface)',
+  fontSize: 12, fontWeight: 400, cursor: 'pointer', color: 'var(--text-muted)', fontFamily: 'inherit',
 };
 const dashedButton = {
   alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 4,
-  padding: '4px 10px', borderRadius: 6, border: '1px dashed #1f8a3e',
-  background: '#fff', color: '#1f8a3e', fontSize: 11, fontWeight: 600,
+  padding: '4px 10px', borderRadius: 6, border: '1px dashed var(--accent)',
+  background: 'var(--surface)', color: 'var(--accent)', fontSize: 12, fontWeight: 600,
   cursor: 'pointer', fontFamily: 'inherit',
 };
 
-// Shown next to a person whose phone number belongs to a Farmer Coordinator
-// account, meaning they can sign in and manage this network.
-export function LinkedBadge({ style }) {
+// Shown next to a person whose phone number belongs to an Agribridge account:
+// a Farmer Coordinator (can sign in and manage this network) or a farmer
+// (uses the WhatsApp bot, often after signing up there themselves).
+export function LinkedBadge({ role = 'coordinator', style }) {
+  const title = role === 'farmer'
+    ? 'Farmer: has an Agribridge account with this phone number, so they can use the WhatsApp bot'
+    : 'Farmer Coordinator: has an Agribridge account linked by phone number';
   return (
     <span
-      title="Farmer Coordinator: has an Agribridge account linked by phone number"
+      title={title}
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 3, verticalAlign: 'middle',
-        fontSize: 9, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase',
-        color: '#0f766e', background: '#ccfbf1', padding: '1px 6px', borderRadius: 4,
+        fontSize: 12, fontWeight: 600,
+        color: 'var(--notice)', background: 'var(--notice-tint)', padding: '1px 6px', borderRadius: 4,
         ...style,
       }}
     >
-      <Link size={10} /> Linked
+      <Link size={10} /> {role === 'farmer' ? 'On Agribridge' : 'Linked'}
     </span>
   );
 }
@@ -105,7 +109,7 @@ export function MemberRowsEditor({ rows, onChange, idPrefix = 'member' }) {
           key={i}
           style={{
             display: 'grid', gridTemplateColumns: columns, gap: 6, alignItems: isMobile ? 'start' : 'center',
-            ...(isMobile ? { paddingBottom: 8, borderBottom: '1px solid #eef0f2' } : {}),
+            ...(isMobile ? { paddingBottom: 8, borderBottom: '1px solid var(--surface-sunk)' } : {}),
           }}
         >
           <div style={isMobile ? { display: 'flex', flexDirection: 'column', gap: 6 } : { display: 'contents' }}>
@@ -196,7 +200,7 @@ function MemberItem({ member, networkId, onChanged, isSelf = false }) {
 
   if (mode === 'edit') {
     return (
-      <form onSubmit={save} style={{ padding: '10px 20px', borderBottom: '1px solid #f3f4f6', background: '#f9fafb', display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <form onSubmit={save} style={{ padding: '10px 20px', borderBottom: '1px solid var(--surface-sunk)', background: 'var(--bg)', display: 'flex', flexDirection: 'column', gap: 6 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 6 }}>
           <input
             style={inputStyle} maxLength={120} autoFocus aria-label="Farmer name"
@@ -208,44 +212,44 @@ function MemberItem({ member, networkId, onChanged, isSelf = false }) {
             value={draft.village} onChange={e => setDraft(d => ({ ...d, village: e.target.value }))}
           />
         </div>
-        {error && <div style={{ fontSize: 11, color: '#dc2626' }}>{error}</div>}
+        {error && <div style={{ fontSize: 12, color: 'var(--danger)' }}>{error}</div>}
         <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-          <button type="button" onClick={() => setMode('view')} style={{ ...secondaryButton, padding: '5px 12px', fontSize: 11 }}>Cancel</button>
-          <button type="submit" disabled={busy} style={{ ...primaryButton(busy), padding: '5px 12px', fontSize: 11 }}>{busy ? 'Saving…' : 'Save'}</button>
+          <button type="button" onClick={() => setMode('view')} style={{ ...secondaryButton, padding: '5px 12px', fontSize: 12 }}>Cancel</button>
+          <button type="submit" disabled={busy} style={{ ...primaryButton(busy), padding: '5px 12px', fontSize: 12 }}>{busy ? 'Saving…' : 'Save'}</button>
         </div>
       </form>
     );
   }
 
   return (
-    <div style={{ padding: '10px 20px', borderBottom: '1px solid #f3f4f6' }}>
+    <div style={{ padding: '10px 20px', borderBottom: '1px solid var(--surface-sunk)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: '#111827' }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
             {member.name}
-            {isSelf && <span style={{ fontWeight: 400, color: '#6b7280' }}> (you)</span>}
-            {member.linkedUser && <LinkedBadge style={{ marginLeft: 6 }} />}
+            {isSelf && <span style={{ fontWeight: 400, color: 'var(--text-subtle)' }}> (you)</span>}
+            {member.linkedUser && <LinkedBadge role={member.linkedUser.role} style={{ marginLeft: 6 }} />}
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 12px', marginTop: 2, fontSize: 11, color: '#6b7280' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 12px', marginTop: 2, fontSize: 12, color: 'var(--text-subtle)' }}>
             {member.phoneE164 ? (
-              <a href={`tel:${member.phoneE164}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#374151', fontFamily: 'var(--font-mono)', textDecoration: 'none' }}>
-                <Phone className="h-3 w-3" style={{ color: '#9ca3af' }} />{member.phoneE164}
+              <a href={`tel:${member.phoneE164}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', textDecoration: 'none' }}>
+                <Phone className="h-3 w-3" style={{ color: 'var(--text-subtle)' }} />{member.phoneE164}
               </a>
             ) : (
-              <span style={{ color: '#9ca3af' }}>No phone</span>
+              <span style={{ color: 'var(--text-subtle)' }}>No phone</span>
             )}
             {member.village && (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <MapPin className="h-3 w-3" style={{ color: '#9ca3af' }} />{member.village}
+                <MapPin className="h-3 w-3" style={{ color: 'var(--text-subtle)' }} />{member.village}
               </span>
             )}
           </div>
         </div>
         {mode === 'confirm-remove' ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-            <span style={{ fontSize: 11, color: '#374151' }}>Remove?</span>
-            <button type="button" onClick={() => setMode('view')} style={{ ...secondaryButton, padding: '4px 10px', fontSize: 11 }}>No</button>
-            <button type="button" disabled={busy} onClick={remove} style={{ ...primaryButton(busy), background: busy ? '#9ca3af' : '#dc2626', padding: '4px 10px', fontSize: 11 }}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Remove?</span>
+            <button type="button" onClick={() => setMode('view')} style={{ ...secondaryButton, padding: '4px 10px', fontSize: 12 }}>No</button>
+            <button type="button" disabled={busy} onClick={remove} style={{ ...primaryButton(busy), background: busy ? 'var(--text-subtle)' : 'var(--danger)', padding: '4px 10px', fontSize: 12 }}>
               {busy ? 'Removing…' : 'Remove'}
             </button>
           </div>
@@ -262,7 +266,7 @@ function MemberItem({ member, networkId, onChanged, isSelf = false }) {
           </div>
         )}
       </div>
-      {error && <div style={{ fontSize: 11, color: '#dc2626', marginTop: 4 }}>{error}</div>}
+      {error && <div style={{ fontSize: 12, color: 'var(--danger)', marginTop: 4 }}>{error}</div>}
     </div>
   );
 }
@@ -313,38 +317,38 @@ export function MembersModal({ network, currentUser = null, onClose, onChanged }
     <div
       style={{
         position: 'fixed', inset: 0, zIndex: 2000,
-        background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(3px)',
+        background: 'rgba(0,0,0,0.45)',
         display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
       }}
       onClick={e => e.target === e.currentTarget && onClose()}
     >
       <div style={{
-        background: '#fff', borderRadius: 12, width: '100%', maxWidth: 640,
-        boxShadow: '0 20px 60px rgba(0,0,0,0.2)',
+        background: 'var(--surface)', borderRadius: 12, width: '100%', maxWidth: 640,
+        boxShadow: 'var(--shadow-lg)',
         display: 'flex', flexDirection: 'column', maxHeight: '90vh', overflow: 'hidden',
       }}>
         {/* Header */}
-        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid #f3f4f6', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid var(--surface-sunk)', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>Farmers</div>
-            <div style={{ fontSize: 11, color: '#6b7280', marginTop: 1 }}>
-              {network.name} · {members.length} {members.length === 1 ? 'farmer' : 'farmers'}
+            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>Farmers</div>
+            <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 1 }}>
+              {network.name}, {members.length} {members.length === 1 ? 'farmer' : 'farmers'}
               {villages > 0 && ` across ${villages} ${villages === 1 ? 'village' : 'villages'}`}
             </div>
           </div>
-          <button onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af', display: 'flex' }}>
+          <button onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-subtle)', display: 'flex' }}>
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Add farmers */}
-        <div style={{ padding: '12px 20px', borderBottom: '1px solid #f3f4f6', flexShrink: 0, maxHeight: '45vh', overflowY: 'auto' }}>
+        <div style={{ padding: '12px 20px', borderBottom: '1px solid var(--surface-sunk)', flexShrink: 0, maxHeight: '45vh', overflowY: 'auto' }}>
           {adding ? (
             <form onSubmit={saveNew} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#374151' }}>Add farmers</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>Add farmers</div>
               <MemberRowsEditor rows={rows} onChange={setRows} idPrefix="add-member" />
               {error && (
-                <div style={{ fontSize: 11, color: '#dc2626', padding: '8px 10px', background: '#fee2e2', borderRadius: 6 }}>{error}</div>
+                <div style={{ fontSize: 12, color: 'var(--danger)', padding: '8px 10px', background: 'var(--danger-tint)', borderRadius: 6 }}>{error}</div>
               )}
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                 {members.length > 0 && (
@@ -358,13 +362,13 @@ export function MembersModal({ network, currentUser = null, onClose, onChanged }
           ) : (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <div style={{ position: 'relative', flex: '1 1 200px' }}>
-                <svg style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', width: 13, height: 13, color: '#9ca3af' }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', width: 13, height: 13, color: 'var(--text-subtle)' }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                 </svg>
                 <input
                   type="text" placeholder="Search farmers by name, phone or village…"
                   value={search} onChange={e => setSearch(e.target.value)}
-                  style={{ ...inputStyle, paddingLeft: 30, background: '#f9fafb' }}
+                  style={{ ...inputStyle, paddingLeft: 30, background: 'var(--bg)' }}
                 />
               </div>
               <button
@@ -382,12 +386,12 @@ export function MembersModal({ network, currentUser = null, onClose, onChanged }
         <div style={{ flex: 1, overflowY: 'auto', minHeight: 80 }}>
           {members.length === 0 ? (
             <div style={{ padding: '28px 20px', textAlign: 'center' }}>
-              <Users size={28} style={{ color: '#d1d5db', display: 'block', margin: '0 auto 8px' }} />
-              <div style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>No farmers in this network yet</div>
-              <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2 }}>Add the farmers who belong to this group above.</div>
+              <Users size={28} style={{ color: 'var(--line)', display: 'block', margin: '0 auto 8px' }} />
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>No farmers in this network yet</div>
+              <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 2 }}>Add the farmers who belong to this group above.</div>
             </div>
           ) : filtered.length === 0 ? (
-            <div style={{ padding: 28, textAlign: 'center', fontSize: 12, color: '#9ca3af' }}>No farmers match “{search}”</div>
+            <div style={{ padding: 28, textAlign: 'center', fontSize: 12, color: 'var(--text-subtle)' }}>No farmers match “{search}”</div>
           ) : (
             filtered.map(m => (
               <MemberItem
@@ -401,7 +405,7 @@ export function MembersModal({ network, currentUser = null, onClose, onChanged }
           )}
         </div>
 
-        <div style={{ padding: '10px 20px', borderTop: '1px solid #f3f4f6', display: 'flex', justifyContent: 'flex-end' }}>
+        <div style={{ padding: '10px 20px', borderTop: '1px solid var(--surface-sunk)', display: 'flex', justifyContent: 'flex-end' }}>
           <button type="button" onClick={onClose} style={{ ...secondaryButton, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Check className="h-3 w-3" /> Done
           </button>

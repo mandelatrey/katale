@@ -52,7 +52,7 @@ export default function PriceChart({ prices, isMobile, currency = 'UGX' }) {
       data: data.sort((a, b) => new Date(a.x) - new Date(b.x)),
       borderColor: commodityBorders[commodity] || '#6b7280',
       backgroundColor: (commodityColors[commodity] || '#9ca3af') + '20',
-      tension: 0.4,
+      tension: 0, // straight segments: smoothing invents prices between readings
       pointRadius: isMobile ? 0 : 2, // Hide dots by default on mobile for cleaner look
       pointHoverRadius: isMobile ? 3 : 5,
       borderWidth: isMobile ? 1.5 : 2,
@@ -74,9 +74,9 @@ export default function PriceChart({ prices, isMobile, currency = 'UGX' }) {
             display: false
           },
           tooltip: {
-            backgroundColor: 'rgba(17, 24, 39, 0.9)',
-            titleFont: { size: isMobile ? 10 : 11, family: 'Inter' },
-            bodyFont: { size: isMobile ? 10 : 11, family: 'Inter' },
+            backgroundColor: '#0F1C1A',
+            titleFont: { size: 12, family: 'IBM Plex Sans', weight: '600' },
+            bodyFont: { size: 12, family: 'IBM Plex Mono' },
             padding: isMobile ? 6 : 10,
             cornerRadius: 6,
             displayColors: !isMobile,
@@ -92,23 +92,23 @@ export default function PriceChart({ prices, isMobile, currency = 'UGX' }) {
           x: {
             ticks: {
               maxTicksLimit: isMobile ? 5 : 7,
-              font: { size: 10, family: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' },
-              color: '#9ca3af'
+              font: { size: 12, family: 'IBM Plex Mono' },
+              color: '#56646A'
             },
             grid: { display: false }
           },
           y: {
             ticks: {
-              font: { size: 10, family: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' },
-              color: '#9ca3af',
+              font: { size: 12, family: 'IBM Plex Mono' },
+              color: '#56646A',
               callback: (val) => val.toLocaleString()
             },
-            grid: { color: isMobile ? 'transparent' : '#f3f4f6' },
+            grid: { color: isMobile ? 'transparent' : '#E4EAEB' },
             title: {
               display: !isMobile,
               text: `${currency} / kg`,
-              font: { size: 10, family: 'Inter' },
-              color: '#9ca3af'
+              font: { size: 12, family: 'IBM Plex Sans' },
+              color: '#56646A'
             }
           }
         }
@@ -152,7 +152,7 @@ export default function PriceChart({ prices, isMobile, currency = 'UGX' }) {
               border: `2px solid ${commodityBorders[commodity] || '#6b7280'}`,
               flexShrink: 0
             }} />
-            <span style={{ fontSize: 10, color: '#4b5563', textTransform: 'capitalize', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'capitalize', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {commodity.replace('_', ' ')}
             </span>
           </div>

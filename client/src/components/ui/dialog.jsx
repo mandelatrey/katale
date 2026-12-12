@@ -59,7 +59,7 @@ const DialogOverlay = React.forwardRef(({ className, style, ...props }, ref) => 
       data-slot="dialog-overlay"
       style={{ zIndex: overlay, ...style }}
       className={cn(
-        "fixed inset-0 isolate bg-black/40 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate bg-black/40 duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className
       )}
       {...props}
@@ -140,7 +140,7 @@ const DialogTitle = React.forwardRef(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
     data-slot="dialog-title"
-    className={cn("font-heading text-base leading-none font-medium", className)}
+    className={cn("font-heading text-base leading-none font-normal", className)}
     {...props}
   />
 ));

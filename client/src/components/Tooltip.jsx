@@ -32,9 +32,9 @@ export default function Tooltip({ text, children }) {
             left: position.left,
             bottom: position.bottom,
             transform: 'translateX(-50%)',
-            backgroundColor: '#111827',
-            color: '#f9fafb',
-            fontSize: 11,
+            backgroundColor: 'var(--text)',
+            color: 'var(--bg)',
+            fontSize: 12,
             lineHeight: 1.4,
             fontWeight: 400,
             padding: '5px 10px',
@@ -44,14 +44,14 @@ export default function Tooltip({ text, children }) {
             textAlign: 'center',
             zIndex: 9999,
             pointerEvents: 'none',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
+            boxShadow: 'var(--shadow-md)',
             fontFamily: 'inherit',
             letterSpacing: 'normal',
             textTransform: 'none',
           }}
         >
           {text}
-          <span style={{ position: 'absolute', top: '100%', left: '50%', transform: 'translateX(-50%)', borderWidth: '4px 4px 0 4px', borderStyle: 'solid', borderColor: '#111827 transparent transparent transparent' }} />
+          <span style={{ position: 'absolute', top: '100%', left: '50%', transform: 'translateX(-50%)', borderWidth: '4px 4px 0 4px', borderStyle: 'solid', borderColor: 'var(--text) transparent transparent transparent' }} />
         </span>,
         document.body,
       )}

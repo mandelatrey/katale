@@ -25,8 +25,8 @@ WhatsApp webhook share the same API layer.
 | `active`     | bool, defaults true                                  |
 | `createdAt`  | Date                                                 |
 
-One User per phone number. No separate phone-identities table: Meta and
-Twilio both key off E.164 and we only ever have one Agribridge account
+One User per phone number. No separate phone-identities table: Meta's
+WhatsApp Cloud API keys off E.164 and we only ever have one Agribridge account
 per WhatsApp number. If that changes we add a `PhoneIdentity` collection
 later — the current `phoneE164` field stays as the canonical.
 
@@ -74,7 +74,7 @@ Steps to enforce (not done yet):
 
 ```
 inbound WhatsApp message
-  -> provider-specific adapter (server/whatsapp/providers/{twilio,meta}.ts)
+  -> Meta Cloud API adapter (server/whatsapp/providers/meta.js)
      normalises to { fromPhoneE164, text, mediaUrls }
   -> router resolves fromPhoneE164 -> User via User.findOne({ phoneE164 })
      - if no match: reply with signup prompt, store pending session

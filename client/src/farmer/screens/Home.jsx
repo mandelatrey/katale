@@ -12,8 +12,8 @@ function BottomTab({ icon, label, active, onClick }) {
         flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
         gap: 3, padding: '8px 0',
         background: 'none', border: 'none', cursor: 'pointer',
-        color: active ? C.green : '#9ca3af',
-        fontSize: 10, fontWeight: active ? 700 : 400,
+        color: active ? C.green : 'var(--text-subtle)',
+        fontSize: 12, fontWeight: active ? 700 : 400,
         fontFamily: 'inherit',
         touchAction: 'manipulation',
         WebkitTapHighlightColor: 'transparent',
@@ -86,7 +86,7 @@ export default function Home({
     <div style={{
       height: '100dvh',
       overflow: 'hidden',
-      background: '#f6f4f0',
+      background: 'var(--bg)',
       display: 'flex',
       flexDirection: 'column',
       fontFamily: "'IBM Plex Sans', system-ui, -apple-system, sans-serif",
@@ -97,12 +97,12 @@ export default function Home({
       {/* Header */}
       <div style={{
         padding: '16px 20px 12px',
-        background: '#fff',
+        background: 'var(--surface)',
         display: 'flex', alignItems: 'center', gap: 10,
-        borderBottom: '1px solid #eae7e0',
+        borderBottom: '1px solid var(--line)',
       }}>
         <AgribridgeMark size={28} />
-        <span style={{ fontSize: 16, fontWeight: 700, color: C.text, flex: 1 }}>Agribridge</span>
+        <span style={{ fontSize: 16, fontWeight: 600, color: C.text, flex: 1 }}>Agribridge</span>
         <button
           onClick={onLogout}
           title="Log out"
@@ -110,10 +110,10 @@ export default function Home({
             width: 36, height: 36,
             borderRadius: 10,
             background: C.green,
-            color: '#fff',
+            color: 'var(--text-on-accent)',
             border: 'none',
             fontSize: 13,
-            fontWeight: 700,
+            fontWeight: 600,
             cursor: 'pointer',
             fontFamily: 'inherit',
             touchAction: 'manipulation',
@@ -137,12 +137,11 @@ export default function Home({
             display: 'flex', alignItems: 'center', gap: 6,
             marginBottom: 12,
           }}>
-            <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#4ade80', flexShrink: 0 }} />
+            <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--green-400)', flexShrink: 0 }} />
             <span style={{
-              fontSize: 11, fontWeight: 700, color: '#4ade80',
-              textTransform: 'uppercase', letterSpacing: '0.08em',
+              fontSize: 12, fontWeight: 600, color: 'var(--green-400)',
             }}>
-              {pauseAll ? 'Paused' : `Sending ${freqLabel.toLowerCase()} · ${timeLabel}`}
+              {pauseAll ? 'Paused' : `Sending ${freqLabel.toLowerCase()} at ${timeLabel}`}
             </span>
           </div>
           <div style={{
@@ -151,7 +150,7 @@ export default function Home({
             padding: '12px 14px',
           }}>
             <div style={{ fontSize: 12, fontWeight: 600, color: C.greenMid, marginBottom: 6 }}>
-              Agribridge · today
+              Agribridge, today
             </div>
             <div style={{ fontSize: 14, color: C.text, lineHeight: 1.55 }}>
               {preview}
@@ -160,14 +159,14 @@ export default function Home({
         </div>
 
         {/* Settings */}
-        <div style={{ fontSize: 10, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8, paddingLeft: 4 }}>
+        <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-subtle)', marginBottom: 8, paddingLeft: 4 }}>
           Your settings
         </div>
 
         <div style={{
-          background: '#fff',
+          background: 'var(--surface)',
           borderRadius: 16,
-          border: '1.5px solid #eae7e0',
+          border: '1.5px solid var(--line)',
           overflow: 'hidden',
           marginBottom: 14,
         }}>
@@ -178,7 +177,7 @@ export default function Home({
               style={{
                 display: 'flex', alignItems: 'center', gap: 12,
                 padding: '13px 16px',
-                borderTop: i > 0 ? '1px solid #f3f3f0' : 'none',
+                borderTop: i > 0 ? '1px solid var(--surface-sunk)' : 'none',
                 background: 'none', border: 'none', cursor: 'pointer', width: '100%',
                 textAlign: 'left', fontFamily: 'inherit',
                 touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent',
@@ -197,7 +196,7 @@ export default function Home({
                     <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" />
                   </svg>
                 ) : (
-                  <span style={{ fontSize: row.isTime ? 9 : 14, fontWeight: 700, color: C.green, fontFamily: row.isTime ? "'IBM Plex Mono', monospace" : 'inherit' }}>
+                  <span style={{ fontSize: row.isTime ? 9 : 14, fontWeight: 600, color: C.green, fontFamily: row.isTime ? "'IBM Plex Mono', monospace" : 'inherit' }}>
                     {row.badge}
                   </span>
                 )}
@@ -206,7 +205,7 @@ export default function Home({
                 <div style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 1 }}>{row.title}</div>
                 <div style={{ fontSize: 12, color: C.grey, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.sub}</div>
               </div>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#d1cec8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--line)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M9 18l6-6-6-6" />
               </svg>
             </button>
@@ -215,15 +214,15 @@ export default function Home({
 
         {/* Pause toggle */}
         <div style={{
-          background: '#fff',
-          border: '1.5px solid #eae7e0',
+          background: 'var(--surface)',
+          border: '1.5px solid var(--line)',
           borderRadius: 16,
           padding: '14px 16px',
           display: 'flex', alignItems: 'center', gap: 12,
           marginBottom: 24,
         }}>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 2 }}>
+            <div style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 2 }}>
               Pause all messages
             </div>
             <div style={{ fontSize: 12, color: C.grey }}>
@@ -236,8 +235,8 @@ export default function Home({
 
       {/* Bottom tab bar */}
       <div style={{
-        background: '#fff',
-        borderTop: '1px solid #eae7e0',
+        background: 'var(--surface)',
+        borderTop: '1px solid var(--line)',
         display: 'flex',
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
       }}>
@@ -246,7 +245,7 @@ export default function Home({
           active={homeTab === 'home'}
           onClick={() => setHomeTab('home')}
           icon={
-            <svg width="22" height="22" viewBox="0 0 24 24" fill={homeTab === 'home' ? C.green : 'none'} stroke={homeTab === 'home' ? C.green : '#9ca3af'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill={homeTab === 'home' ? C.green : 'none'} stroke={homeTab === 'home' ? C.green : 'var(--text-subtle)'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" />
             </svg>
           }
@@ -256,7 +255,7 @@ export default function Home({
           active={homeTab === 'crops'}
           onClick={() => navigate(3, { postSetup: true })}
           icon={
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={homeTab === 'crops' ? C.green : '#9ca3af'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={homeTab === 'crops' ? C.green : 'var(--text-subtle)'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 22V12M12 12C12 12 7 11 7 6a5 5 0 0 1 10 0c0 5-5 6-5 6z" /><path d="M12 12C12 12 9 8 5 9" />
             </svg>
           }
@@ -266,7 +265,7 @@ export default function Home({
           active={homeTab === 'network'}
           onClick={() => setHomeTab('network')}
           icon={
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={homeTab === 'network' ? C.green : '#9ca3af'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={homeTab === 'network' ? C.green : 'var(--text-subtle)'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
             </svg>
           }

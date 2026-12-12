@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Starts an ngrok tunnel to the WhatsApp webhook server so external
-// providers (Twilio sandbox, Meta Cloud API) can reach it during local
+// Meta Cloud API can reach it during local
 // development. Runs as part of `npm run dev`.
 //
 // Behaviour:
 //   - Reads NGROK_AUTHTOKEN from server/.env (or the environment).
 //   - Tunnels http://localhost:${WHATSAPP_WEBHOOK_PORT || 3002}.
 //   - Prints the public URL + the full webhook path so it can be copied
-//     straight into Twilio/Meta configuration.
+//     straight into the Meta app's webhook configuration.
 //   - If NGROK_AUTHTOKEN is missing, exits 0 with an informational log
 //     instead of failing — `npm run dev` should keep working without a
 //     tunnel, and the dev can add the token when they need one.
@@ -96,9 +96,8 @@ if (!authtoken) {
         `  webhook url     ${webhookUrl}`,
         `  forwarding to   http://localhost:${port}`,
         "",
-        "  Point Twilio's WhatsApp sandbox 'When a message comes in' at",
-        "  the webhook url above (method: POST). For Meta Cloud API, set",
-        "  the callback URL to the webhook url and use META_VERIFY_TOKEN",
+        "  In the Meta app (WhatsApp → Configuration → Webhook), set the",
+        "  callback URL to the webhook url above and use META_VERIFY_TOKEN",
         "  from server/.env as the verify token.",
         "",
       ].join("\n"),

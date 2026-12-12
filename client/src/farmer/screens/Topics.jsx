@@ -56,7 +56,7 @@ export default function Topics({ topics, setTopics, goBack, navigate, postSetup 
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 8, flexShrink: 0 }}>
           <BackButton onBack={goBack} />
           <div>
-            <h1 style={{ fontSize: 26, fontWeight: 700, color: C.text, margin: '0 0 4px', lineHeight: 1.2 }}>
+            <h1 style={{ fontSize: 28, fontWeight: 600, color: C.text, margin: '0 0 4px', lineHeight: 1.2 }}>
               What should<br />we send you?
             </h1>
             <p style={{ fontSize: 13, color: C.grey, margin: 0 }}>
@@ -68,8 +68,8 @@ export default function Topics({ topics, setTopics, goBack, navigate, postSetup 
         {/* Toggle list */}
         <div style={{ marginTop: 20, flex: 1 }}>
           <div style={{
-            background: '#fff',
-            border: '1.5px solid #eae7e0',
+            background: 'var(--surface)',
+            border: '1.5px solid var(--line)',
             borderRadius: 16,
             overflow: 'hidden',
             marginBottom: 20,
@@ -84,16 +84,16 @@ export default function Topics({ topics, setTopics, goBack, navigate, postSetup 
                     alignItems: 'center',
                     gap: 14,
                     padding: '14px 16px',
-                    borderTop: idx > 0 ? '1px solid #f3f3f0' : 'none',
+                    borderTop: idx > 0 ? '1px solid var(--surface-sunk)' : 'none',
                   }}
                 >
                   {/* Icon */}
                   <div style={{
                     width: 38, height: 38,
                     borderRadius: 10,
-                    background: on ? C.greenLight : '#f3f4f6',
+                    background: on ? C.greenLight : 'var(--surface-sunk)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    color: on ? C.green : '#9ca3af',
+                    color: on ? C.green : 'var(--text-subtle)',
                     flexShrink: 0,
                     transition: 'background 0.15s, color 0.15s',
                   }}>
@@ -101,14 +101,14 @@ export default function Topics({ topics, setTopics, goBack, navigate, postSetup 
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{
-                      fontSize: 15, fontWeight: 600,
-                      color: on ? C.text : '#9ca3af',
+                      fontSize: 14, fontWeight: 600,
+                      color: on ? C.text : 'var(--text-subtle)',
                       marginBottom: 2,
                       transition: 'color 0.15s',
                     }}>
                       {item.label}
                     </div>
-                    <div style={{ fontSize: 12, color: '#9ca3af' }}>{item.desc}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>{item.desc}</div>
                   </div>
                   <Toggle on={on} onChange={() => toggle(item.id)} />
                 </div>
@@ -118,18 +118,16 @@ export default function Topics({ topics, setTopics, goBack, navigate, postSetup 
 
           {/* Locked: payments */}
           <div style={{
-            fontSize: 10,
-            fontWeight: 700,
-            color: '#9ca3af',
-            textTransform: 'uppercase',
-            letterSpacing: '0.08em',
+            fontSize: 12,
+            fontWeight: 600,
+            color: 'var(--text-subtle)',
             marginBottom: 8,
             paddingLeft: 4,
           }}>
             Private to you
           </div>
           <div style={{
-            border: '1.5px dashed #d4d0c8',
+            border: '1.5px dashed var(--line)',
             borderRadius: 16,
             padding: '14px 16px',
             display: 'flex',
@@ -139,9 +137,9 @@ export default function Topics({ topics, setTopics, goBack, navigate, postSetup 
             <div style={{
               width: 38, height: 38,
               borderRadius: 10,
-              background: '#f3f4f6',
+              background: 'var(--surface-sunk)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              color: '#9ca3af',
+              color: 'var(--text-subtle)',
               flexShrink: 0,
             }}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -150,7 +148,7 @@ export default function Topics({ topics, setTopics, goBack, navigate, postSetup 
               </svg>
             </div>
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 3 }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 3 }}>
                 Your payments &amp; transactions
               </div>
               <div style={{ fontSize: 12, color: C.grey }}>

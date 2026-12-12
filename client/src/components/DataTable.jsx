@@ -266,7 +266,7 @@ export function PriorityCell({ level }) {
   );
 }
 
-const AVATAR_TONES = ['#dfe9e1', '#e5e2f3', '#f3e6d6', '#dde7f1', '#efe0e3', '#e3eadb'];
+const AVATAR_TONES = ['var(--line-soft)', 'var(--notice-tint)', 'var(--notice-tint)', 'var(--notice-tint)', 'var(--danger-tint)', 'var(--line-soft)'];
 export function PersonCell({ name, sub }) {
   if (!name) return <span className="cell-muted">—</span>;
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(s => s[0]).join('').toUpperCase();

@@ -41,13 +41,13 @@ export default function Producer({
       maxWidth: 430,
       margin: '0 auto',
       WebkitFontSmoothing: 'antialiased',
-      background: '#f6f4f0',
+      background: 'var(--bg)',
     }}>
       {/* Dark header */}
       <div style={{
         background: C.greenDark,
         padding: '16px 20px 20px',
-        color: '#fff',
+        color: 'var(--text-on-accent)',
       }}>
         <button
           onClick={goBack}
@@ -58,7 +58,7 @@ export default function Producer({
             border: 'none',
             cursor: 'pointer',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 22, color: '#fff',
+            fontSize: 22, color: 'var(--text-on-accent)',
             marginBottom: 16,
             touchAction: 'manipulation',
             WebkitTapHighlightColor: 'transparent',
@@ -75,15 +75,15 @@ export default function Producer({
             borderRadius: 14,
             background: C.green,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 18, fontWeight: 800, color: '#fff',
+            fontSize: 18, fontWeight: 600, color: 'var(--text-on-accent)',
             flexShrink: 0,
           }}>
             {farmer.initials}
           </div>
           <div>
-            <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 2 }}>{farmer.name}</div>
+            <div style={{ fontSize: 22, fontWeight: 600, marginBottom: 2 }}>{farmer.name}</div>
             <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.65)' }}>
-              {farmer.district} · {farmer.village}
+              {farmer.village}, {farmer.district}
             </div>
           </div>
         </div>
@@ -115,31 +115,31 @@ export default function Producer({
             { label: 'Away',     value: String(farmer.kmAway), unit: 'km' },
           ].map(stat => (
             <div key={stat.label} style={{
-              background: '#fff',
+              background: 'var(--surface)',
               borderRadius: 14,
               padding: '12px 14px',
-              border: '1.5px solid #eae7e0',
+              border: '1.5px solid var(--line)',
             }}>
-              <div style={{ fontSize: 10, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-subtle)', marginBottom: 6 }}>
                 {stat.label}
               </div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: stat.valueColor || C.text, marginBottom: 2 }}>
+              <div style={{ fontSize: 22, fontWeight: 600, color: stat.valueColor || C.text, marginBottom: 2 }}>
                 {stat.value}
               </div>
-              <div style={{ fontSize: 11, color: '#9ca3af' }}>{stat.unit}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>{stat.unit}</div>
             </div>
           ))}
         </div>
 
         {/* Sharing toggles */}
-        <div style={{ fontSize: 10, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8, paddingLeft: 4 }}>
+        <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-subtle)', marginBottom: 8, paddingLeft: 4 }}>
           Updates from {firstName}
         </div>
 
         <div style={{
-          background: '#fff',
+          background: 'var(--surface)',
           borderRadius: 16,
-          border: '1.5px solid #eae7e0',
+          border: '1.5px solid var(--line)',
           overflow: 'hidden',
           marginBottom: 16,
         }}>
@@ -147,13 +147,13 @@ export default function Producer({
             <div key={t.id} style={{
               display: 'flex', alignItems: 'center',
               padding: '15px 16px',
-              borderTop: i > 0 ? '1px solid #f3f3f0' : 'none',
+              borderTop: i > 0 ? '1px solid var(--surface-sunk)' : 'none',
             }}>
               <span style={{
                 flex: 1,
-                fontSize: 15,
+                fontSize: 14,
                 fontWeight: 600,
-                color: settings[t.id] ? C.text : '#9ca3af',
+                color: settings[t.id] ? C.text : 'var(--text-subtle)',
                 transition: 'color 0.15s',
               }}>
                 {t.label}
@@ -169,12 +169,12 @@ export default function Producer({
           style={{
             width: '100%',
             padding: '16px',
-            background: '#fff',
-            border: '1.5px solid #fee2e2',
+            background: 'var(--surface)',
+            border: '1.5px solid var(--danger-tint)',
             borderRadius: 16,
-            fontSize: 15,
-            fontWeight: 700,
-            color: '#dc2626',
+            fontSize: 14,
+            fontWeight: 600,
+            color: 'var(--danger)',
             cursor: 'pointer',
             fontFamily: 'inherit',
             touchAction: 'manipulation',

@@ -26,7 +26,7 @@ export default function Verify({ phone, goBack, navigate }) {
         </div>
 
         <div style={{ marginBottom: 28 }}>
-          <h1 style={{ fontSize: 28, fontWeight: 700, color: C.text, margin: '0 0 8px' }}>
+          <h1 style={{ fontSize: 28, fontWeight: 600, color: C.text, margin: '0 0 8px' }}>
             Enter the code
           </h1>
           <p style={{ fontSize: 14, color: C.grey, margin: 0 }}>
@@ -43,13 +43,13 @@ export default function Verify({ phone, goBack, navigate }) {
               <div key={i} style={{
                 flex: 1,
                 height: 68,
-                border: `2px solid ${filled ? C.green : active ? C.green : '#d4d0c8'}`,
+                border: `2px solid ${filled ? C.green : active ? C.green : 'var(--line)'}`,
                 borderRadius: 14,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 30,
-                fontWeight: 700,
+                fontSize: 28,
+                fontWeight: 600,
                 color: C.text,
-                background: filled ? C.greenLight : '#fff',
+                background: filled ? C.greenLight : 'var(--surface)',
                 transition: 'border-color 0.15s, background 0.15s',
                 fontFamily: "'IBM Plex Mono', monospace",
               }}>
@@ -59,7 +59,7 @@ export default function Verify({ phone, goBack, navigate }) {
           })}
         </div>
 
-        <p style={{ fontSize: 13, color: '#9ca3af', margin: '0 0 auto' }}>
+        <p style={{ fontSize: 13, color: 'var(--text-subtle)', margin: '0 0 auto' }}>
           Any 4 digits work in this prototype
         </p>
 

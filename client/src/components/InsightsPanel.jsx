@@ -24,10 +24,10 @@ export default function InsightsPanel({ onClose }) {
   }, []);
 
   return (
-    <div className="fixed top-0 right-0 w-[400px] h-full bg-white shadow-2xl z-100 flex flex-col border-l border-gray-200 overflow-hidden"
+    <div className="fixed top-0 right-0 w-[400px] h-full bg-[var(--surface)] shadow-[var(--shadow-lg)] z-100 flex flex-col border-l border-[var(--line)] overflow-hidden"
          style={{ zIndex: 1000, boxShadow: '-5px 0 25px rgba(0,0,0,0.1)' }}>
       <div className="flex items-center justify-between p-4 border-b bg-gray-50">
-        <h2 className="text-lg font-bold flex items-center gap-2">
+        <h2 className="text-lg font-semibold flex items-center gap-2">
           <TrendingUp className="h-5 w-5 text-gray-700" /> Market Insights
         </h2>
         <Button variant="ghost" size="icon" onClick={onClose}>
@@ -57,7 +57,7 @@ export default function InsightsPanel({ onClose }) {
               <p className="text-xs text-gray-600 leading-relaxed">
                 {insight.summary}
               </p>
-              <div className="mt-3 text-[10px] text-gray-400 font-medium">
+              <div className="mt-3 text-[12px] text-gray-400 font-normal">
                 Source: {insight.source}
               </div>
             </CardContent>

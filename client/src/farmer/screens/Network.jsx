@@ -27,7 +27,7 @@ export default function Network({ selectedCrops, connectedFarmers, setConnectedF
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 8 }}>
           <BackButton onBack={goBack} />
           <div>
-            <h1 style={{ fontSize: 26, fontWeight: 700, color: C.text, margin: '0 0 4px' }}>
+            <h1 style={{ fontSize: 28, fontWeight: 600, color: C.text, margin: '0 0 4px' }}>
               Connect with farmers
             </h1>
             <p style={{ fontSize: 13, color: C.grey, margin: 0 }}>
@@ -58,9 +58,9 @@ export default function Network({ selectedCrops, connectedFarmers, setConnectedF
                   alignItems: 'center',
                   gap: 12,
                   padding: '12px 14px',
-                  border: `1.5px solid ${sel ? C.green : '#eae7e0'}`,
+                  border: `1.5px solid ${sel ? C.green : 'var(--line)'}`,
                   borderRadius: 16,
-                  background: sel ? C.greenLight : '#fff',
+                  background: sel ? C.greenLight : 'var(--surface)',
                   cursor: 'pointer',
                   textAlign: 'left',
                   touchAction: 'manipulation',
@@ -72,16 +72,16 @@ export default function Network({ selectedCrops, connectedFarmers, setConnectedF
               >
                 <InitialsAvatar initials={farmer.initials} selected={sel} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 15, fontWeight: 600, color: C.text, marginBottom: 2 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 2 }}>
                     {farmer.name}
                   </div>
                   <div style={{ fontSize: 12, color: C.grey, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {farmer.district} · {farmer.village} · {farmer.kg.toLocaleString()} kg · grade {farmer.grade}
+                    {farmer.village}, {farmer.district}. {farmer.kg.toLocaleString()} kg, grade {farmer.grade}
                   </div>
                 </div>
                 <div style={{ flexShrink: 0 }}>
                   {postSetup
-                    ? <span style={{ fontSize: 18, color: '#d1cec8' }}>›</span>
+                    ? <span style={{ fontSize: 18, color: 'var(--line)' }}>›</span>
                     : sel ? <Checkmark /> : <EmptyCircle />
                   }
                 </div>
@@ -92,7 +92,7 @@ export default function Network({ selectedCrops, connectedFarmers, setConnectedF
 
         {!postSetup && (
           <PrimaryButton onClick={() => navigate(5)} disabled={count === 0}>
-            {count > 0 ? `Continue · ${count}` : 'Select at least one farmer'}
+            {count > 0 ? `Continue with ${count} farmer${count === 1 ? '' : 's'}` : 'Select at least one farmer'}
           </PrimaryButton>
         )}
       </div>

@@ -98,13 +98,13 @@ export default function TransportCalculator({ fromMarket, allMarkets = [] }) {
 
   return (
     <div>
-      <h4 style={{ fontSize: 11, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 8 }}>
+      <h4 style={{ fontSize: 12, color: 'var(--text-subtle)', marginBottom: 8 }}>
         Estimate Transport Cost
       </h4>
       <div className="transport-form" style={{ flexDirection: 'column', gap: 8 }}>
         <div className="transport-destination" style={{ width: '100%' }}>
           <div style={{ position: 'relative' }}>
-            <MapPin style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', width: 14, height: 14, color: '#9ca3af' }} />
+            <MapPin style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', width: 14, height: 14, color: 'var(--text-subtle)' }} />
             <Input
               type="text"
               className="transport-input"
@@ -147,8 +147,8 @@ export default function TransportCalculator({ fromMarket, allMarkets = [] }) {
             alignItems: 'center', 
             width: '130px', 
             flexShrink: 0, 
-            background: '#fff', 
-            border: '1px solid #e5e7eb', 
+            background: 'var(--surface)', 
+            border: '1px solid var(--line)', 
             borderRadius: 'var(--radius-sm)',
             overflow: 'hidden',
             boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
@@ -156,9 +156,9 @@ export default function TransportCalculator({ fromMarket, allMarkets = [] }) {
             <button
               type="button"
               onClick={() => setWeight(w => String(Math.max(0.1, (parseFloat(w) || 1) - 0.5)))}
-              style={{ width: '34px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7280', borderRight: '1px solid #e5e7eb', background: '#f9fafb', cursor: 'pointer', border: 'none', outline: 'none' }}
-              onMouseOver={e => e.currentTarget.style.background = '#f3f4f6'}
-              onMouseOut={e => e.currentTarget.style.background = '#f9fafb'}
+              style={{ width: '34px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-subtle)', borderRight: '1px solid var(--line)', background: 'var(--bg)', cursor: 'pointer', border: 'none', outline: 'none' }}
+              onMouseOver={e => e.currentTarget.style.background = 'var(--surface-sunk)'}
+              onMouseOut={e => e.currentTarget.style.background = 'var(--bg)'}
             >
               <Minus style={{ width: 14, height: 14 }} />
             </button>
@@ -168,23 +168,23 @@ export default function TransportCalculator({ fromMarket, allMarkets = [] }) {
                 min="0.1"
                 step="0.1"
                 className="transport-input no-spinners"
-                style={{ padding: '0', border: 'none', textAlign: 'center', height: '36px', width: '100%', boxShadow: 'none', background: 'transparent', fontWeight: 500, color: '#111827' }}
+                style={{ padding: '0', border: 'none', textAlign: 'center', height: '36px', width: '100%', boxShadow: 'none', background: 'transparent', fontWeight: 400, color: 'var(--text)' }}
                 value={weight}
                 onChange={e => setWeight(e.target.value)}
                 onKeyDown={e => {
                   if (e.key === 'Enter') handleCalculate();
                 }}
               />
-              <span style={{ position: 'absolute', right: '4px', top: '50%', transform: 'translateY(-50%)', fontSize: 10, color: '#9ca3af', pointerEvents: 'none' }}>
+              <span style={{ position: 'absolute', right: '4px', top: '50%', transform: 'translateY(-50%)', fontSize: 12, color: 'var(--text-subtle)', pointerEvents: 'none' }}>
                 t
               </span>
             </div>
             <button
               type="button"
               onClick={() => setWeight(w => String((parseFloat(w) || 0) + 0.5))}
-              style={{ width: '34px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7280', borderLeft: '1px solid #e5e7eb', background: '#f9fafb', cursor: 'pointer', border: 'none', outline: 'none' }}
-              onMouseOver={e => e.currentTarget.style.background = '#f3f4f6'}
-              onMouseOut={e => e.currentTarget.style.background = '#f9fafb'}
+              style={{ width: '34px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-subtle)', borderLeft: '1px solid var(--line)', background: 'var(--bg)', cursor: 'pointer', border: 'none', outline: 'none' }}
+              onMouseOver={e => e.currentTarget.style.background = 'var(--surface-sunk)'}
+              onMouseOut={e => e.currentTarget.style.background = 'var(--bg)'}
             >
               <Plus style={{ width: 14, height: 14 }} />
             </button>
@@ -201,41 +201,41 @@ export default function TransportCalculator({ fromMarket, allMarkets = [] }) {
       </div>
 
       {error && (
-        <div style={{ marginTop: 10, fontSize: 11, color: '#ef4444' }}>{error}</div>
+        <div style={{ marginTop: 10, fontSize: 12, color: 'var(--danger)' }}>{error}</div>
       )}
 
       {result && (
         <div className="transport-result">
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-            <div><strong style={{ color: '#4b5563' }}>From:</strong> <span style={{ color: '#111827' }}>{result.from.name}</span></div>
+            <div><strong style={{ color: 'var(--text-muted)' }}>From:</strong> <span style={{ color: 'var(--text)' }}>{result.from.name}</span></div>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, paddingBottom: 10, borderBottom: '1px dashed #d1d5db' }}>
-            <div><strong style={{ color: '#4b5563' }}>To:</strong> <span style={{ color: '#111827' }}>{result.to.name}</span></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, paddingBottom: 10, borderBottom: '1px dashed var(--line)' }}>
+            <div><strong style={{ color: 'var(--text-muted)' }}>To:</strong> <span style={{ color: 'var(--text)' }}>{result.to.name}</span></div>
           </div>
           
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 10 }}>
             <div>
-              <div style={{ fontSize: 10, color: '#6b7280', textTransform: 'uppercase' }}>Weight</div>
-              <div style={{ fontSize: 13, fontWeight: 500, color: '#111827', fontFamily: 'var(--font-mono)' }}>{result.weight} tons</div>
+              <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>Weight</div>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>{result.weight} tons</div>
             </div>
             <div>
-              <div style={{ fontSize: 10, color: '#6b7280', textTransform: 'uppercase' }}>Distance</div>
-              <div style={{ fontSize: 13, fontWeight: 500, color: '#111827', fontFamily: 'var(--font-mono)' }}>{result.distance} km</div>
+              <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>Distance</div>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>{result.distance} km</div>
             </div>
             <div>
-              <div style={{ fontSize: 10, color: '#6b7280', textTransform: 'uppercase' }}>Time</div>
-              <div style={{ fontSize: 13, fontWeight: 500, color: '#111827', fontFamily: 'var(--font-mono)' }}>~{result.travelTime} hr</div>
+              <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>Time</div>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>~{result.travelTime} hr</div>
             </div>
           </div>
           
           <div className="cost" style={{ display: 'flex', alignItems: 'flex-end', gap: 6 }}>
-            <span style={{ fontSize: 11, color: '#4b5563', paddingBottom: 2 }}>Est. Cost:</span> 
-            <span className="price-mono" style={{ fontSize: 22, color: '#15803d', fontWeight: 700, letterSpacing: '-0.5px', fontFamily: 'var(--font-mono)' }}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)', paddingBottom: 2 }}>Est. Cost:</span> 
+            <span className="price-mono" style={{ fontSize: 22, color: 'var(--accent)', fontWeight: 600, letterSpacing: '-0.5px', fontFamily: 'var(--font-mono)' }}>
               {result.estimatedCost.toLocaleString()}
             </span>
-            <span style={{ fontSize: 11, color: '#15803d', fontWeight: 600, paddingBottom: 2 }}>UGX</span>
+            <span style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 600, paddingBottom: 2 }}>UGX</span>
           </div>
-          <div style={{ fontSize: 9, color: '#9ca3af', marginTop: 6, fontStyle: 'italic' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 6, fontStyle: 'italic' }}>
             *Calculations are estimates based on standard 500 UGX/km per ton rates.
           </div>
         </div>

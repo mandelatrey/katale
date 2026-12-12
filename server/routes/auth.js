@@ -64,6 +64,7 @@ router.post(
       name: name.trim(),
       phoneE164,
       role: "farmer",
+      signupChannel: "web",
       messagingConsent: consent,
     });
     return {
@@ -85,7 +86,7 @@ router.post(
     const user = await User.findOne({ phoneE164, role: { $in: PASSWORD_ROLES } }).select(
       "+passwordHash"
     );
-    if (!user || !user.active) throw badRequest("Invalid credentials");
+    if (!user || !user.active || user.blocked) throw badRequest("Invalid credentials");
     const valid = await bcrypt.compare(password, user.passwordHash || "");
     if (!valid) throw badRequest("Invalid credentials");
     // While OTP is paused, password alone is sufficient — we can't gate on
@@ -169,7 +170,7 @@ router.post(
       throw badRequest("phoneE164 must be a valid E.164 number (e.g. +256700000000)");
     }
     const user = await User.findOne({ phoneE164 });
-    if (user && user.active) {
+    if (user && user.active && !user.blocked) {
       try {
         await startVerification(phoneE164);
       } catch (err) {
@@ -197,7 +198,7 @@ router.post(
     // Merge "unknown phone" and "bad code" into one response so attackers
     // can't distinguish registered vs unregistered numbers by feeding bad
     // codes to a specific phone.
-    if (!user || !user.active) {
+    if (!user || !user.active || user.blocked) {
       throw badRequest("Invalid or expired code");
     }
     let result;

@@ -12,8 +12,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const SOON_DAYS = 30;
 
 const FILTERS = [
-  { key: 'all',    label: 'All Networks' },
-  { key: 'soon',   label: `Ready in ${SOON_DAYS} days` },
+  { key: 'all',    label: 'All networks' },
+  { key: 'soon',   label: `Harvest within ${SOON_DAYS} days` },
   { key: 'undated', label: 'No harvest date' },
 ];
 
@@ -49,14 +49,14 @@ function relativeDays(days) {
   return `${-days} days ago`;
 }
 
-// Past = already ready (grey), within 14 days = imminent (amber),
+// Past = already ready (grey), within 14 days = imminent (blue),
 // within 30 = upcoming (green), later = neutral.
 function readinessStyle(days) {
-  if (days === null) return { color: '#6b7280', bg: '#f3f4f6', border: '#e5e7eb' };
-  if (days < 0)      return { color: '#6b7280', bg: '#f3f4f6', border: '#e5e7eb' };
-  if (days <= 14)    return { color: '#b45309', bg: '#fef3c7', border: '#fde68a' };
-  if (days <= SOON_DAYS) return { color: '#1f8a3e', bg: '#e6f2ea', border: '#c6e3cf' };
-  return { color: '#374151', bg: '#fff', border: '#e5e7eb' };
+  if (days === null) return { color: 'var(--text-subtle)', bg: 'var(--surface-sunk)', border: 'var(--line)' };
+  if (days < 0)      return { color: 'var(--text-subtle)', bg: 'var(--surface-sunk)', border: 'var(--line)' };
+  if (days <= 14)    return { color: 'var(--notice)', bg: 'var(--notice-tint)', border: 'var(--notice-tint)' };
+  if (days <= SOON_DAYS) return { color: 'var(--accent)', bg: 'var(--accent-tint)', border: 'var(--green-200)' };
+  return { color: 'var(--text-muted)', bg: 'var(--surface)', border: 'var(--line)' };
 }
 
 function nextHarvest(network) {
@@ -72,21 +72,21 @@ function whatsappLink(phoneE164) {
 }
 
 const inputStyle = {
-  width: '100%', padding: '8px 10px', border: '1px solid #e5e7eb',
-  borderRadius: 6, fontSize: 12, fontFamily: 'inherit', outline: 'none',
-  color: '#111827', background: '#fff', boxSizing: 'border-box',
+  width: '100%', minHeight: 40, padding: '8px 10px', border: '1px solid var(--line-field)',
+  borderRadius: 6, fontSize: 14, fontFamily: 'inherit',
+  color: 'var(--text)', background: 'var(--surface)', boxSizing: 'border-box',
 };
-const labelStyle = { fontSize: 11, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 };
-const sectionTitleStyle = { fontSize: 10, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.07em' };
+const labelStyle = { fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 };
+const sectionTitleStyle = { fontSize: 12, fontWeight: 600, color: 'var(--text-subtle)' };
 const iconButtonStyle = {
   width: 28, height: 28, borderRadius: 6,
-  border: '1px solid #e5e7eb', background: '#fff',
+  border: '1px solid var(--line)', background: 'var(--surface)',
   display: 'flex', alignItems: 'center', justifyContent: 'center',
-  cursor: 'pointer', color: '#6b7280', flexShrink: 0,
+  cursor: 'pointer', color: 'var(--text-subtle)', flexShrink: 0,
 };
 
 function Required() {
-  return <span style={{ color: '#dc2626', marginLeft: 2 }}>*</span>;
+  return <span style={{ color: 'var(--danger)', marginLeft: 2 }}>*</span>;
 }
 
 function CropChip({ crop }) {
@@ -97,13 +97,13 @@ function CropChip({ crop }) {
       title={crop.readyDate ? `${crop.crop}: ready ${formatDate(crop.readyDate)} (${relativeDays(days)})` : `${crop.crop}: no harvest date yet`}
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 5,
-        fontSize: 11, padding: '2px 8px', borderRadius: 5,
+        fontSize: 12, padding: '2px 8px', borderRadius: 5,
         color: s.color, background: s.bg, border: `1px solid ${s.border}`,
         whiteSpace: 'nowrap',
       }}
     >
-      <span style={{ fontWeight: 600, color: '#111827' }}>{crop.crop}</span>
-      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10 }}>
+      <span style={{ fontWeight: 600, color: 'var(--text)' }}>{crop.crop}</span>
+      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }}>
         {crop.readyDate ? formatDate(crop.readyDate) : '—'}
       </span>
     </span>
@@ -117,14 +117,14 @@ function NetworkRow({ network, isMobile, canManageNetworks, onEdit, onDelete, on
   const memberCount = network.members?.length || 0;
 
   return (
-    <div style={{ borderBottom: '1px solid #f3f4f6' }}>
+    <div style={{ borderBottom: '1px solid var(--surface-sunk)' }}>
       <div
         style={{
           display: 'flex', alignItems: isMobile ? 'stretch' : 'flex-start', gap: isMobile ? 10 : 20,
           flexDirection: isMobile ? 'column' : 'row',
           padding: '14px 20px',
         }}
-        onMouseEnter={e => e.currentTarget.style.background = '#fafafa'}
+        onMouseEnter={e => e.currentTarget.style.background = 'var(--bg)'}
         onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
       >
         {/* Network identity + crops */}
@@ -133,21 +133,21 @@ function NetworkRow({ network, isMobile, canManageNetworks, onEdit, onDelete, on
             <button
               onClick={() => setExpanded(v => !v)}
               title={expanded ? 'Hide details' : 'Show details'}
-              style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#9ca3af', display: 'flex' }}
+              style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--text-subtle)', display: 'flex' }}
             >
               {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
             </button>
-            <span style={{ fontSize: 13, fontWeight: 600, color: '#111827' }}>{network.name}</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{network.name}</span>
             {next && (
-              <span style={{ fontSize: 10, fontWeight: 600, color: readinessStyle(next.days).color }}>
+              <span style={{ fontSize: 12, fontWeight: 600, color: readinessStyle(next.days).color }}>
                 Next: {next.crop} {relativeDays(next.days)}
               </span>
             )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 14px', marginTop: 3, marginLeft: 20 }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <MapPin className="h-3 w-3" style={{ color: '#9ca3af' }} />
-              <span style={{ fontSize: 11, color: '#6b7280' }}>{network.location}</span>
+              <MapPin className="h-3 w-3" style={{ color: 'var(--text-subtle)' }} />
+              <span style={{ fontSize: 12, color: 'var(--text-subtle)' }}>{network.location}</span>
             </span>
             <button
               onClick={() => onManageMembers(network)}
@@ -155,10 +155,10 @@ function NetworkRow({ network, isMobile, canManageNetworks, onEdit, onDelete, on
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: 4,
                 padding: '1px 8px', borderRadius: 5, cursor: 'pointer', fontFamily: 'inherit',
-                border: `1px solid ${memberCount ? '#c6e3cf' : '#e5e7eb'}`,
-                background: memberCount ? '#f3faf5' : '#fff',
-                color: memberCount ? '#1f8a3e' : '#6b7280',
-                fontSize: 11, fontWeight: 600,
+                border: `1px solid ${memberCount ? 'var(--green-200)' : 'var(--line)'}`,
+                background: memberCount ? 'var(--green-50)' : 'var(--surface)',
+                color: memberCount ? 'var(--accent)' : 'var(--text-subtle)',
+                fontSize: 12, fontWeight: 600,
               }}
             >
               <Users className="h-3 w-3" />
@@ -167,7 +167,7 @@ function NetworkRow({ network, isMobile, canManageNetworks, onEdit, onDelete, on
             {canManageNetworks && network.coordinators?.length > 0 && (
               <span
                 title="Farmer coordinator accounts linked to this network by phone number"
-                style={{ fontSize: 11, color: '#0f766e' }}
+                style={{ fontSize: 12, color: 'var(--notice)' }}
               >
                 Coordinator: {network.coordinators.map(c => c.name).join(', ')}
               </span>
@@ -176,7 +176,7 @@ function NetworkRow({ network, isMobile, canManageNetworks, onEdit, onDelete, on
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8, marginLeft: 20 }}>
             {network.crops?.length
               ? network.crops.map(c => <CropChip key={c.crop} crop={c} />)
-              : <span style={{ fontSize: 11, color: '#9ca3af' }}>No crops recorded</span>}
+              : <span style={{ fontSize: 12, color: 'var(--text-subtle)' }}>No crops recorded</span>}
           </div>
         </div>
 
@@ -185,28 +185,28 @@ function NetworkRow({ network, isMobile, canManageNetworks, onEdit, onDelete, on
           width: isMobile ? 'auto' : 230, flexShrink: 0,
           marginLeft: isMobile ? 20 : 0,
           paddingLeft: isMobile ? 0 : 16,
-          borderLeft: isMobile ? 'none' : '1px solid #f3f4f6',
+          borderLeft: isMobile ? 'none' : '1px solid var(--surface-sunk)',
         }}>
           <div style={{ ...sectionTitleStyle, marginBottom: 4 }}>Contact person</div>
-          <div style={{ fontSize: 12, fontWeight: 600, color: '#111827' }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
             {contact.name}
-            {contact.role && <span style={{ fontWeight: 400, color: '#6b7280' }}> · {contact.role}</span>}
-            {contact.linkedUser && <LinkedBadge style={{ marginLeft: 6 }} />}
+            {contact.role && <span style={{ fontWeight: 400, color: 'var(--text-subtle)' }}>, {contact.role}</span>}
+            {contact.linkedUser && <LinkedBadge role={contact.linkedUser.role} style={{ marginLeft: 6 }} />}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4 }}>
             <a
               href={`tel:${contact.phoneE164}`}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: '#374151', fontFamily: 'var(--font-mono)', textDecoration: 'none' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', textDecoration: 'none' }}
               title="Call"
             >
-              <Phone className="h-3 w-3" style={{ color: '#9ca3af' }} />
+              <Phone className="h-3 w-3" style={{ color: 'var(--text-subtle)' }} />
               {contact.phoneE164}
             </a>
             <a
               href={whatsappLink(contact.phoneE164)}
               target="_blank" rel="noreferrer"
               title="Message on WhatsApp"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10, fontWeight: 600, color: '#1f8a3e', textDecoration: 'none' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 12, fontWeight: 600, color: 'var(--accent)', textDecoration: 'none' }}
             >
               <MessageCircle className="h-3 w-3" />
               WhatsApp
@@ -220,8 +220,8 @@ function NetworkRow({ network, isMobile, canManageNetworks, onEdit, onDelete, on
             onClick={() => onEdit(network)}
             title="Edit network"
             style={iconButtonStyle}
-            onMouseEnter={e => { e.currentTarget.style.borderColor = '#1f8a3e'; e.currentTarget.style.color = '#1f8a3e'; }}
-            onMouseLeave={e => { e.currentTarget.style.borderColor = '#e5e7eb'; e.currentTarget.style.color = '#6b7280'; }}
+            onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--accent)'; e.currentTarget.style.color = 'var(--accent)'; }}
+            onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--line)'; e.currentTarget.style.color = 'var(--text-subtle)'; }}
           >
             <Pencil className="h-3 w-3" />
           </button>
@@ -230,8 +230,8 @@ function NetworkRow({ network, isMobile, canManageNetworks, onEdit, onDelete, on
               onClick={() => onDelete(network)}
               title="Remove network"
               style={iconButtonStyle}
-              onMouseEnter={e => { e.currentTarget.style.borderColor = '#dc2626'; e.currentTarget.style.color = '#dc2626'; }}
-              onMouseLeave={e => { e.currentTarget.style.borderColor = '#e5e7eb'; e.currentTarget.style.color = '#6b7280'; }}
+              onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--danger)'; e.currentTarget.style.color = 'var(--danger)'; }}
+              onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--line)'; e.currentTarget.style.color = 'var(--text-subtle)'; }}
             >
               <Trash2 className="h-3 w-3" />
             </button>
@@ -242,18 +242,18 @@ function NetworkRow({ network, isMobile, canManageNetworks, onEdit, onDelete, on
       {expanded && (
         <div style={{
           margin: '0 20px 14px 40px', padding: '12px 16px',
-          background: '#f9fafb', borderRadius: 8, border: '1px solid #f0f0f0',
+          background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--line-soft)',
           display: 'flex', flexDirection: 'column', gap: 12,
         }}>
           {network.crops?.length > 0 && (
             <div>
               <div style={{ ...sectionTitleStyle, marginBottom: 6 }}>Harvest readiness</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(100px, max-content) max-content max-content', gap: '4px 16px', fontSize: 11 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(100px, max-content) max-content max-content', gap: '4px 16px', fontSize: 12 }}>
                 {network.crops.map(c => {
                   const days = daysUntil(c.readyDate);
                   return [
-                    <span key={`${c.crop}-n`} style={{ fontWeight: 600, color: '#111827' }}>{c.crop}</span>,
-                    <span key={`${c.crop}-d`} style={{ fontFamily: 'var(--font-mono)', color: '#374151' }}>{c.readyDate ? formatDate(c.readyDate) : '—'}</span>,
+                    <span key={`${c.crop}-n`} style={{ fontWeight: 600, color: 'var(--text)' }}>{c.crop}</span>,
+                    <span key={`${c.crop}-d`} style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>{c.readyDate ? formatDate(c.readyDate) : '—'}</span>,
                     <span key={`${c.crop}-r`} style={{ color: readinessStyle(days).color }}>{relativeDays(days)}</span>,
                   ];
                 })}
@@ -262,13 +262,13 @@ function NetworkRow({ network, isMobile, canManageNetworks, onEdit, onDelete, on
           )}
           <div>
             <div style={{ ...sectionTitleStyle, marginBottom: 4 }}>Notes</div>
-            <div style={{ fontSize: 12, color: network.notes ? '#374151' : '#9ca3af', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
+            <div style={{ fontSize: 12, color: network.notes ? 'var(--text-muted)' : 'var(--text-subtle)', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
               {network.notes || 'No notes'}
             </div>
           </div>
-          <div style={{ fontSize: 10, color: '#9ca3af' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>
             Added {formatDate(network.createdAt)}{network.createdBy?.name ? ` by ${network.createdBy.name}` : ''}
-            {network.updatedAt && network.updatedAt !== network.createdAt && ` · Updated ${formatDate(network.updatedAt)}`}
+            {network.updatedAt && network.updatedAt !== network.createdAt && `. Updated ${formatDate(network.updatedAt)}`}
           </div>
         </div>
       )}
@@ -308,7 +308,7 @@ function NetworkFormModal({ network, restricted = false, onClose, onSave }) {
   const isEdit = !!network;
   const { commodities } = useCommodities();
   const [form, setForm] = useState(() => (isEdit ? formFromNetwork(network) : emptyForm()));
-  const fieldStyle = restricted ? { ...inputStyle, background: '#f3f4f6', color: '#6b7280' } : inputStyle;
+  const fieldStyle = restricted ? { ...inputStyle, background: 'var(--surface-sunk)', color: 'var(--text-subtle)' } : inputStyle;
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -381,26 +381,26 @@ function NetworkFormModal({ network, restricted = false, onClose, onSave }) {
     <div
       style={{
         position: 'fixed', inset: 0, zIndex: 2000,
-        background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(3px)',
+        background: 'rgba(0,0,0,0.45)',
         display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
       }}
       onClick={e => e.target === e.currentTarget && onClose()}
     >
       <div style={{
-        background: '#fff', borderRadius: 12, width: '100%', maxWidth: 640,
-        boxShadow: '0 20px 60px rgba(0,0,0,0.2)',
+        background: 'var(--surface)', borderRadius: 12, width: '100%', maxWidth: 640,
+        boxShadow: 'var(--shadow-lg)',
         display: 'flex', flexDirection: 'column', maxHeight: '90vh', overflow: 'hidden',
       }}>
-        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid #f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid var(--surface-sunk)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>{isEdit ? 'Edit Farmer Network' : 'Add Farmer Network'}</div>
-            <div style={{ fontSize: 11, color: '#6b7280', marginTop: 1 }}>
+            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{isEdit ? 'Edit farmer network' : 'Add a farmer network'}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 1 }}>
               {restricted
                 ? 'Update this group’s crops, harvest dates and notes'
                 : isEdit ? 'Update this group’s crops, harvest dates and contact' : 'Record a farmer group, what it grows and who to contact'}
             </div>
           </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af', display: 'flex' }}>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-subtle)', display: 'flex' }}>
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -431,13 +431,13 @@ function NetworkFormModal({ network, restricted = false, onClose, onSave }) {
           {/* Crops + readiness */}
           <div>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 6 }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#374151' }}>Crops grown</span>
-              <span style={{ fontSize: 10, color: '#9ca3af' }}>When do the farmers expect each harvest to be ready?</span>
+              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>Crops grown</span>
+              <span style={{ fontSize: 12, color: 'var(--text-subtle)' }}>When do the farmers expect each harvest to be ready?</span>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '10px 12px', background: '#f9fafb', borderRadius: 8, border: '1px solid #f0f0f0' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '10px 12px', background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--line-soft)' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 150px 28px', gap: 6 }}>
-                <span style={{ ...sectionTitleStyle, fontSize: 9 }}>Crop</span>
-                <span style={{ ...sectionTitleStyle, fontSize: 9 }}>Ready by</span>
+                <span style={{ ...sectionTitleStyle, fontSize: 12 }}>Crop</span>
+                <span style={{ ...sectionTitleStyle, fontSize: 12 }}>Ready by</span>
                 <span />
               </div>
               {form.crops.map((c, i) => (
@@ -468,8 +468,8 @@ function NetworkFormModal({ network, restricted = false, onClose, onSave }) {
                 type="button" onClick={addCrop}
                 style={{
                   alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2,
-                  padding: '4px 10px', borderRadius: 6, border: '1px dashed #1f8a3e',
-                  background: '#fff', color: '#1f8a3e', fontSize: 11, fontWeight: 600,
+                  padding: '4px 10px', borderRadius: 6, border: '1px dashed var(--accent)',
+                  background: 'var(--surface)', color: 'var(--accent)', fontSize: 12, fontWeight: 600,
                   cursor: 'pointer', fontFamily: 'inherit',
                 }}
               >
@@ -483,8 +483,8 @@ function NetworkFormModal({ network, restricted = false, onClose, onSave }) {
 
           {/* Contact person */}
           <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#374151', marginBottom: 2 }}>Contact person</div>
-            <div style={{ fontSize: 10, color: '#9ca3af', marginBottom: 8 }}>The representative the team reaches for this group.</div>
+            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 2 }}>Contact person</div>
+            <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginBottom: 8 }}>The representative the team reaches for this group.</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <div>
                 <label style={labelStyle} htmlFor="contact-name">Name<Required /></label>
@@ -515,7 +515,7 @@ function NetworkFormModal({ network, restricted = false, onClose, onSave }) {
               </div>
             </div>
             {restricted && (
-              <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 6 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 6 }}>
                 Only the Agribridge team can change the network name, location or contact person.
               </div>
             )}
@@ -523,16 +523,16 @@ function NetworkFormModal({ network, restricted = false, onClose, onSave }) {
 
           {/* Farmers in the network */}
           {isEdit ? (
-            <div style={{ fontSize: 11, color: '#6b7280', padding: '8px 10px', background: '#f9fafb', borderRadius: 6, border: '1px solid #f0f0f0' }}>
+            <div style={{ fontSize: 12, color: 'var(--text-subtle)', padding: '8px 10px', background: 'var(--bg)', borderRadius: 6, border: '1px solid var(--line-soft)' }}>
               This network has {network.members?.length || 0} {network.members?.length === 1 ? 'farmer' : 'farmers'}. Add, edit or remove farmers with the <strong>Farmers</strong> button on the network.
             </div>
           ) : (
             <div>
               <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#374151' }}>Farmers in this network</span>
-                <span style={{ fontSize: 10, color: '#9ca3af' }}>Optional. You can also add farmers later.</span>
+                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>Farmers in this network</span>
+                <span style={{ fontSize: 12, color: 'var(--text-subtle)' }}>Optional. You can also add farmers later.</span>
               </div>
-              <div style={{ padding: '10px 12px', background: '#f9fafb', borderRadius: 8, border: '1px solid #f0f0f0' }}>
+              <div style={{ padding: '10px 12px', background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--line-soft)' }}>
                 <MemberRowsEditor rows={form.members} onChange={rows => setField('members', rows)} idPrefix="new-member" />
               </div>
             </div>
@@ -551,7 +551,7 @@ function NetworkFormModal({ network, restricted = false, onClose, onSave }) {
           </div>
 
           {error && (
-            <div style={{ fontSize: 11, color: '#dc2626', padding: '8px 10px', background: '#fee2e2', borderRadius: 6 }}>
+            <div style={{ fontSize: 12, color: 'var(--danger)', padding: '8px 10px', background: 'var(--danger-tint)', borderRadius: 6 }}>
               {error}
             </div>
           )}
@@ -559,15 +559,15 @@ function NetworkFormModal({ network, restricted = false, onClose, onSave }) {
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', paddingTop: 4 }}>
             <button
               type="button" onClick={onClose}
-              style={{ padding: '8px 16px', border: '1px solid #e5e7eb', borderRadius: 6, background: '#fff', fontSize: 12, fontWeight: 500, cursor: 'pointer', color: '#374151', fontFamily: 'inherit' }}
+              style={{ padding: '8px 16px', border: '1px solid var(--line)', borderRadius: 6, background: 'var(--surface)', fontSize: 12, fontWeight: 400, cursor: 'pointer', color: 'var(--text-muted)', fontFamily: 'inherit' }}
             >
               Cancel
             </button>
             <button
               type="submit" disabled={saving}
-              style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: saving ? '#9ca3af' : '#1f8a3e', color: '#fff', fontSize: 12, fontWeight: 600, cursor: saving ? 'default' : 'pointer', fontFamily: 'inherit' }}
+              style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: saving ? 'var(--text-subtle)' : 'var(--accent)', color: 'var(--text-on-accent)', fontSize: 12, fontWeight: 600, cursor: saving ? 'default' : 'pointer', fontFamily: 'inherit' }}
             >
-              {saving ? 'Saving…' : isEdit ? 'Save Changes' : 'Add Network'}
+              {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Add network'}
             </button>
           </div>
         </form>
@@ -581,17 +581,17 @@ function ConfirmDeleteModal({ network, onClose, onConfirm }) {
   const [error, setError] = useState('');
   return (
     <div
-      style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(3px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
+      style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
       onClick={e => e.target === e.currentTarget && onClose()}
     >
-      <div style={{ background: '#fff', borderRadius: 12, width: '100%', maxWidth: 360, boxShadow: '0 20px 60px rgba(0,0,0,0.2)', padding: 24 }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: '#111827', marginBottom: 8 }}>Remove Farmer Network</div>
-        <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 20 }}>
+      <div style={{ background: 'var(--surface)', borderRadius: 12, width: '100%', maxWidth: 360, boxShadow: 'var(--shadow-lg)', padding: 24 }}>
+        <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: 8 }}>Remove farmer network</div>
+        <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginBottom: 20 }}>
           Remove <strong>{network.name}</strong> and its contact details? This cannot be undone.
         </div>
-        {error && <div style={{ fontSize: 11, color: '#dc2626', padding: '8px 10px', background: '#fee2e2', borderRadius: 6, marginBottom: 12 }}>{error}</div>}
+        {error && <div style={{ fontSize: 12, color: 'var(--danger)', padding: '8px 10px', background: 'var(--danger-tint)', borderRadius: 6, marginBottom: 12 }}>{error}</div>}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button onClick={onClose} style={{ padding: '8px 16px', border: '1px solid #e5e7eb', borderRadius: 6, background: '#fff', fontSize: 12, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
+          <button onClick={onClose} style={{ padding: '8px 16px', border: '1px solid var(--line)', borderRadius: 6, background: 'var(--surface)', fontSize: 12, fontWeight: 400, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
           <button
             disabled={deleting}
             onClick={async () => {
@@ -601,7 +601,7 @@ function ConfirmDeleteModal({ network, onClose, onConfirm }) {
               catch (err) { setError(err.message || 'Failed to remove network'); }
               finally { setDeleting(false); }
             }}
-            style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: deleting ? '#9ca3af' : '#dc2626', color: '#fff', fontSize: 12, fontWeight: 600, cursor: deleting ? 'default' : 'pointer', fontFamily: 'inherit' }}
+            style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: deleting ? 'var(--text-subtle)' : 'var(--danger)', color: 'var(--text-on-accent)', fontSize: 12, fontWeight: 600, cursor: deleting ? 'default' : 'pointer', fontFamily: 'inherit' }}
           >
             {deleting ? 'Removing…' : 'Remove'}
           </button>
@@ -709,69 +709,44 @@ export default function FarmerNetworksView({ isMobile = false, currentUser = nul
   const hasQuery = search || cropFilter || filter !== 'all';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#fff', fontFamily: 'inherit' }}>
-      {/* Header */}
-      <div style={{ padding: isMobile ? '16px 16px 12px' : '20px 24px 16px', borderBottom: '1px solid #f3f4f6', flexShrink: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--bg)', fontFamily: 'inherit' }}>
+      <header className="page-head">
+        <div className="page-head-row">
           <div>
-            <h1 style={{ fontSize: 16, fontWeight: 700, color: '#111827', margin: 0 }}>
-              {isCoordinatorView ? 'Your Farmer Networks' : 'Farmer Networks'}
-            </h1>
-            <p style={{ fontSize: 11, color: '#6b7280', margin: '3px 0 0', maxWidth: 340 }}>
-              {isCoordinatorView
-                ? 'Keep your groups’ farmers, crops and harvest dates up to date'
-                : 'Farmer groups, their farmers, the crops they grow, when harvests will be ready, and who to contact'}
-            </p>
+            <h1 className="page-title">{isCoordinatorView ? 'Your farmer networks' : 'Farmer networks'}</h1>
+            <p className="page-lede">{isCoordinatorView
+                ? 'Keep your groups’ farmers, crops and harvest dates up to date.'
+                : 'Farmer groups, the crops they grow, when each harvest is due, and who to call.'}</p>
           </div>
           {canManageNetworks && (
-            <button
-              onClick={() => setFormNetwork({})}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                padding: '8px 14px', borderRadius: 8, border: 'none',
-                background: '#1f8a3e', color: '#fff',
-                fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
-                whiteSpace: 'nowrap', flexShrink: 0,
-              }}
-            >
-              <Plus className="h-3 w-3" />
-              Add Network
+            <button type="button" onClick={() => setFormNetwork({})} className="btn-primary">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add a network
             </button>
           )}
         </div>
 
-        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-          {FILTERS.map(f => (
+        <div className="seg-tabs" role="tablist" aria-label="Filter">
+          {FILTERS.map(item => (
             <button
-              key={f.key}
-              onClick={() => setFilter(f.key)}
-              style={{
-                padding: '5px 12px', borderRadius: 6, border: 'none', cursor: 'pointer',
-                fontSize: 11, fontWeight: filter === f.key ? 600 : 500,
-                background: filter === f.key ? '#0d3b1a' : '#f3f4f6',
-                color: filter === f.key ? '#fff' : '#374151',
-                fontFamily: 'inherit', transition: 'all 0.15s ease',
-                display: 'flex', alignItems: 'center', gap: 5,
-              }}
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={filter === item.key}
+              onClick={() => setFilter(item.key)}
+              className={`seg-tab${filter === item.key ? ' is-active' : ''}`}
             >
-              {f.label}
-              <span style={{
-                fontSize: 9, fontWeight: 700,
-                background: filter === f.key ? 'rgba(255,255,255,0.2)' : '#e5e7eb',
-                color: filter === f.key ? '#fff' : '#6b7280',
-                padding: '1px 5px', borderRadius: 3,
-              }}>
-                {counts[f.key] ?? 0}
-              </span>
+              {item.label}
+              <span className="seg-tab-count">{counts[item.key] ?? 0}</span>
             </button>
           ))}
         </div>
-      </div>
+      </header>
 
       {/* Search + crop filter */}
-      <div style={{ padding: isMobile ? '10px 16px' : '12px 24px', borderBottom: '1px solid #f3f4f6', flexShrink: 0, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <div style={{ padding: isMobile ? '0 16px 12px' : '0 28px 16px', flexShrink: 0, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <div style={{ position: 'relative', flex: '1 1 220px', maxWidth: 320 }}>
-          <svg style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', width: 13, height: 13, color: '#9ca3af' }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', width: 13, height: 13, color: 'var(--text-subtle)' }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
           <input
@@ -781,8 +756,8 @@ export default function FarmerNetworksView({ isMobile = false, currentUser = nul
             onChange={e => setSearch(e.target.value)}
             style={{
               width: '100%', paddingLeft: 30, paddingRight: 10, paddingTop: 7, paddingBottom: 7,
-              border: '1px solid #e5e7eb', borderRadius: 7, fontSize: 12, outline: 'none',
-              fontFamily: 'inherit', background: '#f9fafb', color: '#111827', boxSizing: 'border-box',
+              border: '1px solid var(--line-field)', borderRadius: 6, fontSize: 14, minHeight: 40,
+              fontFamily: 'inherit', background: 'var(--bg)', color: 'var(--text)', boxSizing: 'border-box',
             }}
           />
         </div>
@@ -790,7 +765,7 @@ export default function FarmerNetworksView({ isMobile = false, currentUser = nul
           value={cropFilter}
           onChange={e => setCropFilter(e.target.value)}
           aria-label="Filter by crop"
-          style={{ padding: '7px 10px', border: '1px solid #e5e7eb', borderRadius: 7, fontSize: 12, fontFamily: 'inherit', background: '#f9fafb', color: '#111827', cursor: 'pointer' }}
+          style={{ padding: '7px 10px', border: '1px solid var(--line)', borderRadius: 7, fontSize: 12, fontFamily: 'inherit', background: 'var(--bg)', color: 'var(--text)', cursor: 'pointer' }}
         >
           <option value="">All crops</option>
           {cropOptions.map(c => <option key={c} value={c}>{c}</option>)}
@@ -800,20 +775,20 @@ export default function FarmerNetworksView({ isMobile = false, currentUser = nul
       {/* List */}
       <div style={{ flex: 1, overflowY: 'auto' }}>
         {loading ? (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 60, color: '#9ca3af', gap: 10 }}>
-            <div style={{ width: 18, height: 18, border: '2px solid #e5e7eb', borderTopColor: '#1f8a3e', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 60, color: 'var(--text-subtle)', gap: 10 }}>
+            <div style={{ width: 18, height: 18, border: '2px solid var(--line)', borderTopColor: 'var(--accent)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
             <span style={{ fontSize: 12 }}>Loading farmer networks…</span>
             <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
           </div>
         ) : error ? (
-          <div style={{ padding: 40, textAlign: 'center', color: '#dc2626', fontSize: 12 }}>{error}</div>
+          <div style={{ padding: 40, textAlign: 'center', color: 'var(--danger)', fontSize: 12 }}>{error}</div>
         ) : filtered.length === 0 ? (
           <div style={{ padding: 60, textAlign: 'center' }}>
-            <Network size={32} style={{ color: '#d1d5db', display: 'block', margin: '0 auto 12px' }} />
-            <div style={{ fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
+            <Network size={32} style={{ color: 'var(--line)', display: 'block', margin: '0 auto 12px' }} />
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>
               {hasQuery ? 'No networks match' : isCoordinatorView ? 'No networks linked to you yet' : 'No farmer networks yet'}
             </div>
-            <div style={{ fontSize: 11, color: '#9ca3af' }}>
+            <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>
               {hasQuery
                 ? 'Try a different search or filter'
                 : isCoordinatorView
@@ -824,9 +799,9 @@ export default function FarmerNetworksView({ isMobile = false, currentUser = nul
         ) : (
           <>
             {!isMobile && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 20px', borderBottom: '1px solid #f3f4f6', fontSize: 10, color: '#9ca3af' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 20px', borderBottom: '1px solid var(--surface-sunk)', fontSize: 12, color: 'var(--text-subtle)' }}>
                 <Calendar className="h-3 w-3" />
-                Sorted by next harvest · amber = ready within 14 days, green = within {SOON_DAYS} days, grey = already ready
+                Sorted by next harvest. Blue dates are ready within 14 days, green within {SOON_DAYS} days, grey ones are ready now.
               </div>
             )}
             {filtered.map(n => (

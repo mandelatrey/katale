@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useId } from "react";
+import { Link } from "react-router-dom";
 import PhoneInput from "./PhoneInput.jsx";
 
 const PHONE_RE = /^\+[1-9]\d{7,14}$/;
@@ -20,12 +21,12 @@ const ALERTS_CONSENT_COPY =
 // the terms visible to the user.
 function OtpConsentNotice() {
   return (
-    <p style={{ fontSize: 11, color: "#9ca3af", margin: "-4px 0 0", lineHeight: 1.55 }}>
+    <p className="auth-fine">
       By continuing, you agree to receive a one-time verification code on
       WhatsApp from Agribridge. Standard message rates may apply. See our{" "}
-      <a href="#" style={{ color: "#1f8a3e", textDecoration: "none" }}>Terms</a>
+      <a href="#" className="auth-inline-link">Terms</a>
       {" "}and{" "}
-      <a href="#" style={{ color: "#1f8a3e", textDecoration: "none" }}>Privacy Policy</a>.
+      <a href="#" className="auth-inline-link">Privacy Policy</a>.
     </p>
   );
 }
@@ -42,73 +43,56 @@ function EyeIcon({ open }) {
   );
 }
 
-function Field({ label, type = "text", value, onChange, placeholder, error, autoComplete }) {
+function Field({ label, type = "text", value, onChange, placeholder, error, autoComplete, inputMode }) {
   const [revealed, setRevealed] = useState(false);
   const isPassword = type === "password";
+  const id = useId();
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-      <label style={{ fontSize: 11, fontWeight: 600, color: "#374151", letterSpacing: "0.05em", textTransform: "uppercase" }}>
-        {label}
-      </label>
+    <div className="auth-field">
+      <label htmlFor={id} className="auth-label">{label}</label>
       <div style={{ position: "relative" }}>
         <input
+          id={id}
           type={isPassword && revealed ? "text" : type}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           autoComplete={autoComplete}
-          style={{
-            width: "100%",
-            padding: isPassword ? "9px 38px 9px 12px" : "9px 12px",
-            fontSize: 14,
-            border: `1px solid ${error ? "#dc2626" : "#e5e7eb"}`,
-            borderRadius: 8,
-            outline: "none",
-            background: "#fff",
-            color: "#111827",
-            fontFamily: "inherit",
-            transition: "border-color 0.15s",
-            boxSizing: "border-box",
-          }}
-          onFocus={(e) => { if (!error) e.target.style.borderColor = "#1f8a3e"; }}
-          onBlur={(e) => { if (!error) e.target.style.borderColor = "#e5e7eb"; }}
+          inputMode={inputMode}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-err` : undefined}
+          className={`auth-input${isPassword ? " has-toggle" : ""}`}
         />
         {isPassword && (
           <button
             type="button"
             onClick={() => setRevealed(v => !v)}
-            style={{
-              position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)",
-              background: "none", border: "none", cursor: "pointer",
-              color: "#9ca3af", display: "flex", alignItems: "center", padding: 2,
-              transition: "color 0.15s",
-            }}
-            onMouseEnter={e => e.currentTarget.style.color = "#374151"}
-            onMouseLeave={e => e.currentTarget.style.color = "#9ca3af"}
-            tabIndex={-1}
+            className="auth-reveal"
+            aria-label={revealed ? "Hide password" : "Show password"}
+            aria-pressed={revealed}
           >
             <EyeIcon open={revealed} />
           </button>
         )}
       </div>
-      {error && <span style={{ fontSize: 11, color: "#dc2626" }}>{error}</span>}
+      {error && <span id={`${id}-err`} className="auth-field-error">{error}</span>}
     </div>
   );
 }
 
 function PhoneField({ label, value, onChange, error, autoComplete = "tel" }) {
+  const id = useId();
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-      <label style={{ fontSize: 11, fontWeight: 600, color: "#374151", letterSpacing: "0.05em", textTransform: "uppercase" }}>
-        {label}
-      </label>
+    <div className="auth-field">
+      <label htmlFor={id} className="auth-label">{label}</label>
       <PhoneInput
+        id={id}
         value={value}
         onChange={onChange}
         hasError={!!error}
         autoComplete={autoComplete}
       />
-      {error && <span style={{ fontSize: 11, color: "#dc2626" }}>{error}</span>}
+      {error && <span className="auth-field-error" role="alert">{error}</span>}
     </div>
   );
 }
@@ -129,7 +113,7 @@ function OtpStep({ phone, onVerifyStart, onVerifyCheck, onVerified, onCancel, su
     setSending(true);
     try {
       await onVerifyStart(phone);
-      setStatus("Code sent — check WhatsApp");
+      setStatus("Code sent. Check WhatsApp.");
     } catch (err) {
       setError(err.message || "Could not send code");
     } finally {
@@ -166,53 +150,42 @@ function OtpStep({ phone, onVerifyStart, onVerifyCheck, onVerified, onCancel, su
 
   return (
     <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div style={{ fontSize: 13, color: "#374151", lineHeight: 1.55 }}>
-        {subtitle || "We sent a code to your WhatsApp."}
-        <div style={{ marginTop: 4, color: "#6b7280" }}>
-          <strong style={{ color: "#111827" }}>{phone}</strong>
-        </div>
-      </div>
+      <p className="auth-body">
+        {subtitle || "We sent a code to your WhatsApp."}{" "}
+        <span className="figure" style={{ color: "var(--text)" }}>{phone}</span>
+      </p>
       <Field
         label="WhatsApp code"
         type="text"
         value={code}
         onChange={setCode}
         placeholder="6-digit code"
+        inputMode="numeric"
         error={error && !status ? error : undefined}
         autoComplete="one-time-code"
       />
       {status && !error && (
-        <div style={{ fontSize: 12, color: "#166534" }}>{status}</div>
+        <p className="auth-status" role="status">{status}</p>
       )}
       {error && (
-        <div style={{ padding: "8px 12px", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 7, fontSize: 13, color: "#dc2626" }}>
+        <div className="auth-alert" role="alert">
           {error}
         </div>
       )}
       <button
         type="submit"
         disabled={submitting}
-        style={{
-          marginTop: 4,
-          padding: "10px 0",
-          background: submitting ? "#6b7280" : "#1f8a3e",
-          color: "#fff",
-          border: "none",
-          borderRadius: 8,
-          fontSize: 14,
-          fontWeight: 600,
-          cursor: submitting ? "not-allowed" : "pointer",
-          fontFamily: "inherit",
-        }}
+        aria-busy={submitting}
+        className="auth-btn"
       >
         {submitting ? "Verifying…" : "Verify"}
       </button>
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+      <div className="auth-row-split">
         <button
           type="button"
           onClick={sendCode}
           disabled={sending}
-          style={{ background: "none", border: "none", color: "#1f8a3e", cursor: sending ? "wait" : "pointer", fontWeight: 500, padding: 0, fontFamily: "inherit" }}
+          className="auth-text-btn"
         >
           {sending ? "Sending…" : "Resend code"}
         </button>
@@ -220,7 +193,7 @@ function OtpStep({ phone, onVerifyStart, onVerifyCheck, onVerified, onCancel, su
           <button
             type="button"
             onClick={onCancel}
-            style={{ background: "none", border: "none", color: "#6b7280", cursor: "pointer", padding: 0, fontFamily: "inherit" }}
+            className="auth-text-btn is-quiet"
           >
             Use a different number
           </button>
@@ -306,26 +279,15 @@ function LoginForm({ onLogin, onVerifyStart, onVerifyCheck }) {
         autoComplete="current-password"
       />
       {serverError && (
-        <div style={{ padding: "8px 12px", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 7, fontSize: 13, color: "#dc2626" }}>
+        <div className="auth-alert" role="alert">
           {serverError}
         </div>
       )}
       <button
         type="submit"
         disabled={submitting}
-        style={{
-          marginTop: 4,
-          padding: "10px 0",
-          background: submitting ? "#6b7280" : "#1f8a3e",
-          color: "#fff",
-          border: "none",
-          borderRadius: 8,
-          fontSize: 14,
-          fontWeight: 600,
-          cursor: submitting ? "not-allowed" : "pointer",
-          fontFamily: "inherit",
-          transition: "background 0.15s",
-        }}
+        aria-busy={submitting}
+        className="auth-btn"
       >
         {submitting ? "Logging in…" : "Log in"}
       </button>
@@ -401,54 +363,28 @@ function SignupForm({ onSignup, onVerifyStart, onVerifyCheck }) {
         onChange={setPhone}
         error={errors.phone}
       />
-      <p style={{ fontSize: 12, color: "#9ca3af", margin: 0, lineHeight: 1.5 }}>
+      <p className="auth-help">
         This number is how we identify you on WhatsApp. No password needed.
       </p>
-      <label
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          gap: 10,
-          padding: "12px 14px",
-          background: "#f9fafb",
-          border: "1px solid #e5e7eb",
-          borderRadius: 8,
-          cursor: "pointer",
-          fontSize: 12,
-          color: "#374151",
-          lineHeight: 1.55,
-        }}
-      >
+      <label className="auth-consent">
         <input
           type="checkbox"
           checked={alertsOptIn}
           onChange={(e) => setAlertsOptIn(e.target.checked)}
-          style={{ marginTop: 2, accentColor: "#1f8a3e", flexShrink: 0 }}
         />
         <span>{ALERTS_CONSENT_COPY}</span>
       </label>
       <OtpConsentNotice />
       {serverError && (
-        <div style={{ padding: "8px 12px", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 7, fontSize: 13, color: "#dc2626" }}>
+        <div className="auth-alert" role="alert">
           {serverError}
         </div>
       )}
       <button
         type="submit"
         disabled={submitting}
-        style={{
-          marginTop: 4,
-          padding: "10px 0",
-          background: submitting ? "#6b7280" : "#1f8a3e",
-          color: "#fff",
-          border: "none",
-          borderRadius: 8,
-          fontSize: 14,
-          fontWeight: 600,
-          cursor: submitting ? "not-allowed" : "pointer",
-          fontFamily: "inherit",
-          transition: "background 0.15s",
-        }}
+        aria-busy={submitting}
+        className="auth-btn"
       >
         {submitting ? "Creating account…" : "Create account"}
       </button>
@@ -510,30 +446,20 @@ function FarmerLoginForm({ onVerifyStart, onVerifyCheck }) {
         onChange={setPhone}
         error={errors.phone}
       />
-      <p style={{ fontSize: 12, color: "#9ca3af", margin: 0, lineHeight: 1.5 }}>
-        We'll send you a one-time code on WhatsApp. No password needed.
+      <p className="auth-help">
+        We’ll send you a one-time code on WhatsApp. No password needed.
       </p>
       <OtpConsentNotice />
       {serverError && (
-        <div style={{ padding: "8px 12px", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 7, fontSize: 13, color: "#dc2626" }}>
+        <div className="auth-alert" role="alert">
           {serverError}
         </div>
       )}
       <button
         type="submit"
         disabled={sending}
-        style={{
-          marginTop: 4,
-          padding: "10px 0",
-          background: sending ? "#6b7280" : "#1f8a3e",
-          color: "#fff",
-          border: "none",
-          borderRadius: 8,
-          fontSize: 14,
-          fontWeight: 600,
-          cursor: sending ? "not-allowed" : "pointer",
-          fontFamily: "inherit",
-        }}
+        aria-busy={sending}
+        className="auth-btn"
       >
         {sending ? "Sending code…" : "Send WhatsApp code"}
       </button>
@@ -596,23 +522,11 @@ function UnifiedLoginForm({ onLogin, onVerifyStart, onVerifyCheck }) {
 // clearly rather than letting the flow dead-end at the OTP step.
 function SignupPausedNotice() {
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: 8,
-        padding: "18px 16px",
-        background: "#fff8e1",
-        border: "1px solid #fde68a",
-        borderRadius: 8,
-      }}
-    >
-      <div style={{ fontSize: 14, fontWeight: 600, color: "#78350f" }}>
-        Sign-up temporarily paused
-      </div>
-      <p style={{ fontSize: 13, color: "#78350f", margin: 0, lineHeight: 1.55 }}>
-        Farmer registration is on hold while WhatsApp verification is under
-        review. Please check back soon — existing accounts can still log in.
+    <div className="auth-notice" role="status">
+      <p className="auth-notice-title">Sign-up is paused for now</p>
+      <p className="auth-notice-body">
+        New farmer accounts need WhatsApp verification, which is under review.
+        If you already have an account, use the Log in tab.
       </p>
     </div>
   );
@@ -620,78 +534,63 @@ function SignupPausedNotice() {
 
 export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyCheck }) {
   const [tab, setTab] = useState("login");
-  // Network Information API is Chrome/Android-only, which is our target for
-  // farmers. When it reports 2G or Data Saver, we drop the accent-bar animation
-  // to save CPU/battery. Falls back to always-animated on unsupported browsers;
-  // prefers-reduced-motion is handled purely in CSS.
-  const [slowConnection, setSlowConnection] = useState(false);
-  useEffect(() => {
-    const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-    if (!c) return;
-    const check = () => {
-      const et = c.effectiveType || "";
-      setSlowConnection(!!c.saveData || et === "slow-2g" || et === "2g");
-    };
-    check();
-    c.addEventListener?.("change", check);
-    return () => c.removeEventListener?.("change", check);
-  }, []);
-
-  const FEATURES = [
-    { label: "Price data",      desc: "Live from 40+ markets" },
-    { label: "WhatsApp alerts", desc: "Daily digest + urgent warnings" },
-    { label: "Payments",        desc: "Mobile money receipts" },
+  const LEDGER = [
+    { label: "Prices",   desc: "Maize, beans, coffee, matooke and more, market by market." },
+    { label: "Trades",   desc: "Every buy and sell with its weight, unit price and status." },
+    { label: "Payments", desc: "Mobile money and bank receipts matched to each trade." },
+    { label: "Alerts",   desc: "A daily WhatsApp digest, and a message when a price moves." },
   ];
 
   return (
-    <div className={`auth-root${slowConnection ? " auth-slow-net" : ""}`}>
+    <div className="auth-root">
       {/* ── Left panel — brand ── */}
       <div className="auth-left">
-        <div style={{
-          position: "absolute", inset: 0, opacity: 0.04,
-          backgroundImage: "linear-gradient(rgba(255,255,255,0.5) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.5) 1px, transparent 1px)",
-          backgroundSize: "32px 32px", pointerEvents: "none",
-        }} />
         <div className="auth-left-inner">
-          <img
-            src="/assets/agribridge-logo-white.svg"
-            alt="Agribridge"
-            className="auth-logo"
-          />
+          <Link to="/" className="auth-home-link" aria-label="Agribridge home">
+            <img
+              src="/assets/agribridge-logo-white.svg"
+              alt=""
+              width="120"
+              height="28"
+              className="auth-logo"
+            />
+          </Link>
           <div className="auth-left-body">
-            <div className="auth-headline">
-              Agricultural intelligence<br />for Uganda's markets.
-            </div>
+            <h1 className="auth-headline">
+              Know <span className="auth-ruled">the price</span> before you load the truck.
+            </h1>
             <p className="auth-tagline">
-              Real-time commodity prices, transaction tracking, payments, and WhatsApp alerts — built for farmers and agribusiness operators.
+              Agribridge keeps the books for Uganda’s produce trade: what each
+              market is paying, what you bought and sold, and who has paid.
             </p>
           </div>
-          <div className="auth-features">
-            {FEATURES.map((item) => (
-              <div key={item.label} className="auth-feature-row">
-                <div className="auth-feature-dot" />
-                <span className="auth-feature-text">
-                  <span className="auth-feature-label">{item.label}</span> — {item.desc}
-                </span>
+          <dl className="auth-ledger">
+            {LEDGER.map((item) => (
+              <div key={item.label} className="auth-ledger-row">
+                <dt>{item.label}</dt>
+                <dd>{item.desc}</dd>
               </div>
             ))}
-          </div>
+          </dl>
         </div>
       </div>
 
       {/* ── Right panel — form ── */}
       <div className="auth-right">
         {/* Mobile-only logo — the left brand panel is hidden below 640px */}
-        <div className="auth-logo-mobile" role="img" aria-label="Agribridge" />
+        <Link to="/" className="auth-logo-mobile" aria-label="Agribridge home" />
         <div className="auth-form-card">
           {/* Tab toggle */}
-          <div className="auth-tabs">
+          <div className="auth-tabs" role="tablist" aria-label="Account">
             {[
               { key: "login",  label: "Log in" },
               { key: "signup", label: "Sign up" },
             ].map(({ key, label }) => (
               <button
                 key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
                 onClick={() => setTab(key)}
                 className={`auth-tab${tab === key ? " active" : ""}`}
               >
@@ -702,15 +601,15 @@ export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyC
 
           {/* Heading */}
           <div className="auth-heading">
-            <div className="auth-heading-title">
-              {tab === "signup" ? "Get started" : "Welcome back"}
-            </div>
+            <h2 className="auth-heading-title">
+              {tab === "signup" ? "Create a farmer account" : "Log in to Agribridge"}
+            </h2>
             <div className="auth-heading-sub">
               {tab === "login" && (OTP_DISABLED
-                ? "Sign in with your Agribridge password."
+                ? "Use the phone number and password your team gave you."
                 : "Pick a method to sign in to Agribridge.")}
               {tab === "signup" && (OTP_DISABLED
-                ? "Registration is paused while WhatsApp verification is reviewed."
+                ? "Farmers sign up with a WhatsApp number."
                 : "Register your phone to receive WhatsApp updates.")}
             </div>
           </div>
@@ -727,7 +626,7 @@ export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyC
                     onVerifyCheck={onVerifyCheck}
                   />
                 ),
-                hint: "Password: staff, admin, broker. WhatsApp code: farmer.",
+                hint: "Staff, admins and brokers log in with a password. Farmers use a WhatsApp code.",
               },
               {
                 key: "signup",
@@ -751,7 +650,8 @@ export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyC
                   gridColumn: 1, gridRow: 1,
                   opacity: tab === key ? 1 : 0,
                   pointerEvents: tab === key ? "auto" : "none",
-                  transition: "opacity 0.18s ease",
+                  visibility: tab === key ? "visible" : "hidden",
+                  transition: "opacity 200ms cubic-bezier(0.2, 0, 0, 1), visibility 200ms",
                   display: "flex", flexDirection: "column",
                 }}
               >
@@ -763,268 +663,304 @@ export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyC
         </div>
       </div>
 
-      {/* Mobile-only animated accent bar — pinned to bottom of viewport */}
-      <div className="auth-accent-bar" aria-hidden="true" />
 
       <style>{`
         .auth-root {
           display: flex;
+          width: 100%;
           min-height: 100vh;
-          font-family: 'Geist', system-ui, sans-serif;
+          font-family: var(--font);
+          color: var(--text);
         }
 
-        /* ── Left panel ── */
+        /* ── Left panel: flat ink, type does the work. It grows with the
+           window (about 45%) so wide screens aren't a narrow strip of ink
+           beside a large empty area. ── */
         .auth-left {
-          width: 38%;
-          max-width: 480px;
-          min-width: 280px;
+          width: 45%;
+          min-width: 300px;
           flex-shrink: 0;
-          background: #0d3b1a;
+          background: var(--ink);
+          color: var(--on-ink);
           display: flex;
           flex-direction: column;
-          padding: 48px 44px;
-          position: relative;
-          overflow: hidden;
+          padding: clamp(40px, 4.5vw, 88px) clamp(36px, 4.5vw, 96px);
         }
         .auth-left-inner {
-          position: relative;
-          z-index: 1;
           flex: 1;
           display: flex;
           flex-direction: column;
         }
+        .auth-home-link {
+          display: inline-block;
+          align-self: flex-start;
+          margin-bottom: 96px;
+          border-radius: var(--radius-sm);
+        }
         .auth-logo {
-          height: 28px;
+          display: block;
+          height: clamp(28px, 2.2vw, 40px);
           width: auto;
           object-fit: contain;
-          object-position: left;
-          filter: brightness(0) invert(1) opacity(0.85);
-          margin-bottom: 52px;
         }
-        .auth-left-body { flex: 1; }
+        .auth-left-body { flex: 1; max-width: 560px; }
         .auth-headline {
-          font-size: clamp(18px, 2vw, 24px);
-          font-weight: 700;
-          color: #fff;
-          line-height: 1.35;
-          margin-bottom: 14px;
-          letter-spacing: -0.3px;
+          font-size: clamp(1.75rem, 2.6vw, 2.25rem);
+          font-weight: 600;
+          line-height: 1.1;
+          letter-spacing: -0.02em;
+          margin: 0 0 24px;
+          max-width: 14ch;
+        }
+        /* The ledger rule, on the idea the product exists for. */
+        .auth-ruled {
+          text-decoration-line: underline;
+          text-decoration-style: double;
+          text-decoration-color: var(--on-ink-rule);
+          text-decoration-thickness: 1px;
+          text-underline-offset: 0.2em;
+          text-decoration-skip-ink: none;
         }
         .auth-tagline {
-          font-size: 13px;
-          color: rgba(255,255,255,0.5);
-          line-height: 1.65;
+          font-size: 1rem;
+          line-height: 1.5;
+          color: var(--on-ink-muted);
           margin: 0;
+          max-width: 38ch;
         }
-        .auth-features {
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-          margin-top: auto;
-          padding-top: 40px;
+        .auth-ledger {
+          display: grid;
+          grid-template-columns: auto 1fr;
+          column-gap: 24px;
+          row-gap: 12px;
+          margin: 48px 0 0;
+          font-size: 0.875rem;
+          line-height: 1.45;
         }
-        .auth-feature-row {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-        }
-        .auth-feature-dot {
-          width: 6px; height: 6px;
-          border-radius: 50%;
-          background: #4ec96b;
-          flex-shrink: 0;
-        }
-        .auth-feature-text { font-size: 12px; color: rgba(255,255,255,0.55); }
-        .auth-feature-label { color: rgba(255,255,255,0.85); font-weight: 500; }
+        .auth-ledger-row { display: contents; }
+        .auth-ledger dt { font-weight: 600; color: var(--on-ink); }
+        .auth-ledger dd { margin: 0; color: var(--on-ink-muted); }
 
         /* ── Right panel ── */
         .auth-right {
           flex: 1;
-          background: #fafafa;
+          background: var(--bg);
           display: flex;
           align-items: center;
           justify-content: center;
-          padding: 40px 24px;
+          padding: 48px clamp(24px, 4vw, 80px);
           min-height: 100vh;
         }
         .auth-form-card {
           width: 100%;
-          max-width: 420px;
+          max-width: clamp(400px, 28vw, 480px);
         }
 
-        /* Tab toggle */
-        .auth-tabs {
-          display: flex;
-          background: #f3f4f6;
-          border-radius: 10px;
-          padding: 3px;
-          margin-bottom: 28px;
-        }
-        .auth-tab {
-          flex: 1;
-          padding: 8px 0;
-          border: none;
-          border-radius: 8px;
-          font-size: 13px;
-          font-weight: 600;
-          cursor: pointer;
-          font-family: inherit;
-          transition: all 0.15s;
-          background: transparent;
-          color: #6b7280;
-          box-shadow: none;
-        }
-        .auth-tab.active {
-          background: #fff;
-          color: #111827;
-          box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-        }
-
-        /* Method picker inside the Log in tab (Password vs WhatsApp code). */
+        /* Segmented control: Log in / Sign up */
+        .auth-tabs,
         .auth-method-toggle {
           display: flex;
-          background: #f3f4f6;
-          border-radius: 8px;
-          padding: 2px;
+          background: var(--surface-sunk);
+          border-radius: 10px;
+          padding: 4px;
+          margin-bottom: 32px;
         }
+        .auth-method-toggle { margin-bottom: 0; }
+        .auth-tab,
         .auth-method {
           flex: 1;
-          padding: 6px 0;
+          min-height: 44px;
           border: none;
           border-radius: 6px;
-          font-size: 12px;
+          font: inherit;
+          font-size: 0.875rem;
           font-weight: 600;
           cursor: pointer;
-          font-family: inherit;
-          transition: all 0.15s;
           background: transparent;
-          color: #6b7280;
+          color: var(--text-muted);
+          transition: background-color 160ms cubic-bezier(0.2, 0, 0, 1), color 160ms cubic-bezier(0.2, 0, 0, 1);
         }
+        .auth-tab:hover:not(.active),
+        .auth-method:hover:not(.active) { color: var(--text); background: var(--surface-hover); }
+        .auth-tab.active,
         .auth-method.active {
-          background: #fff;
-          color: #111827;
-          box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+          background: var(--surface);
+          color: var(--text);
+          box-shadow: var(--shadow-sm);
         }
 
-        /* Heading */
-        .auth-heading {
-          margin-bottom: 24px;
-          min-height: 52px;
-        }
+        .auth-heading { margin-bottom: 24px; }
         .auth-heading-title {
-          font-size: 20px;
-          font-weight: 700;
-          color: #111827;
-          letter-spacing: -0.3px;
-          margin-bottom: 4px;
+          font-size: 1.375rem;
+          font-weight: 600;
+          line-height: 1.2;
+          letter-spacing: -0.01em;
+          margin: 0 0 8px;
         }
         .auth-heading-sub {
-          font-size: 13px;
-          color: #6b7280;
+          font-size: 0.875rem;
+          line-height: 1.5;
+          color: var(--text-muted);
         }
 
-        /* Hint below form */
+        /* Fields */
+        .auth-field { display: flex; flex-direction: column; gap: 8px; }
+        .auth-label {
+          font-size: 0.875rem;
+          font-weight: 600;
+          color: var(--text);
+        }
+        .auth-input {
+          width: 100%;
+          min-height: 48px;
+          padding: 12px 14px;
+          font: inherit;
+          font-size: 1rem;
+          color: var(--text);
+          background: var(--surface);
+          border: 1px solid var(--line-field);
+          border-radius: 8px;
+          transition: border-color 160ms cubic-bezier(0.2, 0, 0, 1), box-shadow 160ms cubic-bezier(0.2, 0, 0, 1);
+        }
+        .auth-input.has-toggle { padding-right: 52px; }
+        .auth-input::placeholder { color: var(--text-subtle); }
+        .auth-input:hover { border-color: var(--text-muted); }
+        .auth-input:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+        .auth-input[aria-invalid="true"] { border-color: var(--danger); }
+        .auth-input[aria-invalid="true"]:focus { box-shadow: 0 0 0 1px var(--danger); }
+        .auth-reveal {
+          position: absolute;
+          right: 2px;
+          top: 50%;
+          transform: translateY(-50%);
+          width: 44px;
+          height: 44px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          background: none;
+          border: none;
+          border-radius: 6px;
+          color: var(--text-subtle);
+          cursor: pointer;
+          transition: color 160ms cubic-bezier(0.2, 0, 0, 1);
+        }
+        .auth-reveal:hover { color: var(--text); }
+        .auth-field-error { font-size: 0.8125rem; color: var(--danger); line-height: 1.4; }
+
+        .auth-body { margin: 0; font-size: 0.9375rem; line-height: 1.5; color: var(--text-muted); }
+        .auth-help { margin: -4px 0 0; font-size: 0.8125rem; line-height: 1.5; color: var(--text-muted); }
+        .auth-fine { margin: 0; font-size: 0.75rem; line-height: 1.5; color: var(--text-subtle); }
+        .auth-inline-link { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+        .auth-inline-link:hover { color: var(--accent); }
+        .auth-status { margin: 0; font-size: 0.8125rem; color: var(--accent-ink); }
+
+        .auth-consent {
+          display: flex;
+          align-items: flex-start;
+          gap: 12px;
+          padding: 12px 0;
+          font-size: 0.875rem;
+          line-height: 1.5;
+          color: var(--text-muted);
+          cursor: pointer;
+        }
+        .auth-consent input { width: 20px; height: 20px; margin: 1px 0 0; flex-shrink: 0; accent-color: var(--accent); }
+
+        .auth-alert {
+          padding: 12px 14px;
+          background: var(--danger-tint);
+          border-radius: 8px;
+          font-size: 0.875rem;
+          line-height: 1.45;
+          color: var(--danger);
+        }
+
+        .auth-notice {
+          padding: 16px;
+          background: var(--notice-tint);
+          border-radius: 10px;
+        }
+        .auth-notice-title { margin: 0 0 4px; font-size: 0.9375rem; font-weight: 600; color: var(--text); }
+        .auth-notice-body { margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--text-muted); }
+
+        /* Primary action */
+        .auth-btn {
+          margin-top: 8px;
+          min-height: 48px;
+          width: 100%;
+          border: none;
+          border-radius: 8px;
+          background: var(--accent);
+          color: var(--text-on-accent);
+          font: inherit;
+          font-size: 1rem;
+          font-weight: 600;
+          cursor: pointer;
+          transition: background-color 160ms cubic-bezier(0.2, 0, 0, 1), transform 160ms cubic-bezier(0.2, 0, 0, 1);
+        }
+        .auth-btn:hover:not(:disabled) { background: var(--accent-hover); }
+        .auth-btn:active:not(:disabled) { transform: translateY(1px); }
+        .auth-btn:disabled { background: var(--text-subtle); cursor: progress; }
+
+        .auth-row-split { display: flex; justify-content: space-between; gap: 12px; margin-top: -4px; }
+        .auth-text-btn {
+          min-height: 44px;
+          padding: 0;
+          background: none;
+          border: none;
+          font: inherit;
+          font-size: 0.875rem;
+          font-weight: 600;
+          color: var(--accent);
+          cursor: pointer;
+          text-underline-offset: 3px;
+        }
+        .auth-text-btn:hover:not(:disabled) { text-decoration: underline; }
+        .auth-text-btn.is-quiet { font-weight: 400; color: var(--text-muted); }
+        .auth-text-btn:disabled { color: var(--text-subtle); cursor: progress; }
+
         .auth-hint {
-          margin-top: 20px;
-          font-size: 11px;
-          color: #9ca3af;
-          text-align: center;
+          margin: 24px 0 0;
+          font-size: 0.8125rem;
+          color: var(--text-subtle);
           line-height: 1.5;
         }
 
-        /* ── Tablet (641px – 900px): compact two-column ── */
+        /* ── Tablet ── */
         @media (max-width: 900px) and (min-width: 641px) {
-          .auth-left {
-            width: 42%;
-            min-width: 240px;
-            padding: 36px 28px;
-          }
-          .auth-logo { margin-bottom: 36px; }
-          .auth-headline { font-size: 17px; }
-          .auth-features { padding-top: 28px; }
+          .auth-left { width: 44%; min-width: 260px; padding: 32px; }
+          .auth-home-link { margin-bottom: 64px; }
+          .auth-ledger { grid-template-columns: 1fr; row-gap: 4px; }
+          .auth-ledger dd { margin-bottom: 8px; }
         }
 
-        /* Mobile-only brand elements — hidden by default, shown ≤640px */
         .auth-logo-mobile { display: none; }
-        .auth-accent-bar { display: none; }
 
-        /* ── Mobile (≤640px): single column, no left panel ── */
+        /* ── Phone: one column, the form first ── */
         @media (max-width: 640px) {
           .auth-root { flex-direction: column; }
           .auth-left { display: none; }
           .auth-right {
-            /* Lock viewport height & clip overflow so signup/login always
-               fits on one screen. dvh handles collapsing mobile URL bar. */
-            min-height: 100vh;
             min-height: 100dvh;
-            max-height: 100vh;
-            max-height: 100dvh;
-            overflow: hidden;
-            padding: 32px 20px 40px;
+            padding: 24px 16px 32px;
             flex-direction: column;
             align-items: stretch;
             justify-content: flex-start;
           }
-          .auth-form-card {
-            max-width: 100%;
-            /* Auto margins push the card visually down while leaving the logo
-               anchored at the top. */
-            margin-top: auto;
-            margin-bottom: auto;
-          }
-          .auth-heading-title { font-size: 22px; }
-          /* Trim internal spacing on mobile so the signup form fits without
-             feeling cramped on small phones. */
-          .auth-tabs        { margin-bottom: 20px; }
-          .auth-heading     { margin-bottom: 18px; min-height: 0; }
-
-          /* Mask-based tint: the source SVG has fill:#fff, so we recolor it
-             via CSS mask to sit on the light mobile background. */
+          .auth-form-card { max-width: 100%; }
+          .auth-tabs { margin-bottom: 24px; }
           .auth-logo-mobile {
             display: block;
             width: 132px;
             height: 32px;
-            margin: 0 auto 24px;
+            margin: 0 0 40px;
             flex-shrink: 0;
-            background-color: #0d3b1a;
-            -webkit-mask: url('/assets/agribridge-logo-white.svg') no-repeat center / contain;
-                    mask: url('/assets/agribridge-logo-white.svg') no-repeat center / contain;
-          }
-
-          .auth-accent-bar {
-            display: block;
-            position: fixed;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            width: 100%;
-            height: 22px;
-            z-index: 10;
-            pointer-events: none;
-            background: linear-gradient(
-              90deg,
-              #0d3b1a 0%,
-              #1f8a3e 25%,
-              #4ec96b 50%,
-              #1f8a3e 75%,
-              #0d3b1a 100%
-            );
-            background-size: 200% 100%;
-            animation: auth-accent-shimmer 3.5s linear infinite;
+            background-color: var(--ink);
+            -webkit-mask: url('/assets/agribridge-logo-white.svg') no-repeat left center / contain;
+                    mask: url('/assets/agribridge-logo-white.svg') no-repeat left center / contain;
           }
         }
-
-        @keyframes auth-accent-shimmer {
-          0%   { background-position: 0% 50%; }
-          100% { background-position: 200% 50%; }
-        }
-
-        /* Disable the animation for OS-level reduced motion or when JS has
-           detected a slow / data-saver connection. */
-        @media (prefers-reduced-motion: reduce) {
-          .auth-accent-bar { animation: none; }
-        }
-        .auth-slow-net .auth-accent-bar { animation: none; }
       `}</style>
     </div>
   );

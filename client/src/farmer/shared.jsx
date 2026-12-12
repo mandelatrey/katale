@@ -1,14 +1,14 @@
 export const C = {
-  green:       '#1f8a3e',
-  greenDark:   '#0d3b1a',
-  greenLight:  '#e8f5ec',
-  greenMid:    '#1a6b30',
-  grey:        '#6b7280',
-  greyLight:   '#f9fafb',
-  greyBorder:  '#e5e7eb',
-  text:        '#111827',
-  disabled:    '#ccc9c2',
-  disabledTxt: '#9c9892',
+  green:       'var(--accent)',
+  greenDark:   'var(--ink)',
+  greenLight:  'var(--accent-tint)',
+  greenMid:    'var(--accent)',
+  grey:        'var(--text-subtle)',
+  greyLight:   'var(--bg)',
+  greyBorder:  'var(--line)',
+  text:        'var(--text)',
+  disabled:    'var(--surface-hover)',
+  disabledTxt: 'var(--text-subtle)',
 };
 
 export function Screen({ children, style }) {
@@ -16,10 +16,10 @@ export function Screen({ children, style }) {
     <div style={{
       height: '100dvh',
       overflow: 'hidden',
-      background: '#fff',
+      background: 'var(--surface)',
       display: 'flex',
       flexDirection: 'column',
-      fontFamily: "'IBM Plex Sans', system-ui, -apple-system, sans-serif",
+      fontFamily: 'var(--font)',
       maxWidth: 430,
       margin: '0 auto',
       WebkitFontSmoothing: 'antialiased',
@@ -33,7 +33,7 @@ export function Screen({ children, style }) {
 export function AgribridgeMark({ size = 36 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 40 40" fill="none">
-      <rect width="40" height="40" rx="9" fill="#1f8a3e" />
+      <rect width="40" height="40" rx="9" fill="var(--accent)" />
       <path d="M20 10L29 30H11L20 10Z" stroke="white" strokeWidth="2.5" strokeLinejoin="round" fill="none" />
       <path d="M15 23h10" stroke="white" strokeWidth="2.5" strokeLinecap="round" />
     </svg>
@@ -47,7 +47,7 @@ export function BackButton({ onBack }) {
       style={{
         width: 36, height: 36,
         borderRadius: 10,
-        background: '#f3f4f6',
+        background: 'var(--surface-sunk)',
         border: 'none',
         cursor: 'pointer',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -71,7 +71,7 @@ export function ProgressBar({ step, total = 5 }) {
       {Array.from({ length: total }).map((_, i) => (
         <div key={i} style={{
           flex: 1, height: 3, borderRadius: 2,
-          background: i < step ? C.green : '#dbd8d0',
+          background: i < step ? C.green : 'var(--line)',
           transition: 'background 0.3s',
         }} />
       ))}
@@ -92,9 +92,9 @@ export function Keypad({ onDigit, onBackspace }) {
             onPointerDown={(e) => { e.preventDefault(); isBack ? onBackspace() : onDigit(k); }}
             style={{
               height: 60,
-              border: '1.5px solid #eae7e0',
+              border: '1.5px solid var(--line)',
               borderRadius: 14,
-              background: '#fff',
+              background: 'var(--surface)',
               fontSize: isBack ? 20 : 24,
               fontWeight: 400,
               color: C.text,
@@ -122,7 +122,7 @@ export function PrimaryButton({ children, onClick, disabled, style }) {
         width: '100%',
         padding: '17px 24px',
         background: disabled ? C.disabled : C.green,
-        color: disabled ? C.disabledTxt : '#fff',
+        color: disabled ? C.disabledTxt : 'var(--surface)',
         border: 'none',
         borderRadius: 16,
         fontSize: 16,
@@ -149,7 +149,7 @@ export function Toggle({ on, onChange }) {
       style={{
         width: 48, height: 28,
         borderRadius: 14,
-        background: on ? C.green : '#d1d5db',
+        background: on ? C.green : 'var(--line)',
         position: 'relative',
         cursor: 'pointer',
         transition: 'background 0.2s',
@@ -164,7 +164,7 @@ export function Toggle({ on, onChange }) {
         left: on ? 23 : 3,
         width: 22, height: 22,
         borderRadius: '50%',
-        background: '#fff',
+        background: 'var(--surface)',
         boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
         transition: 'left 0.2s',
       }} />
@@ -175,7 +175,7 @@ export function Toggle({ on, onChange }) {
 export function Checkmark() {
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-      <circle cx="9" cy="9" r="9" fill="#1f8a3e" />
+      <circle cx="9" cy="9" r="9" fill="var(--accent)" />
       <path d="M5 9.5l3 3 5-5.5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
@@ -186,8 +186,8 @@ export function EmptyCircle() {
     <div style={{
       width: 22, height: 22,
       borderRadius: '50%',
-      border: '1.5px solid #d1cec8',
-      background: '#fff',
+      border: '1.5px solid var(--line)',
+      background: 'var(--surface)',
     }} />
   );
 }
@@ -197,11 +197,11 @@ export function InitialsAvatar({ initials, selected, size = 40 }) {
     <div style={{
       width: size, height: size,
       borderRadius: 12,
-      background: selected ? C.green : '#e9e6e0',
-      color: selected ? '#fff' : '#6b7280',
+      background: selected ? C.green : 'var(--line)',
+      color: selected ? 'var(--surface)' : 'var(--text-subtle)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       fontSize: size * 0.35,
-      fontWeight: 700,
+      fontWeight: 600,
       flexShrink: 0,
       transition: 'background 0.15s, color 0.15s',
     }}>

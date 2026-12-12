@@ -5,7 +5,7 @@ import { Slot } from "radix-ui"
 import { cn } from "@/lib/utils"
 
 const badgeVariants = cva(
-  "group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3!",
+  "group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0.5 text-xs font-normal whitespace-nowrap transition-[color,background-color,border-color,box-shadow,opacity] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3!",
   {
     variants: {
       variant: {
@@ -19,13 +19,13 @@ const badgeVariants = cva(
         ghost:
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
-        pending:    "bg-[#fef3c7] text-[#d97706] uppercase tracking-wide",
-        confirmed:  "bg-[#dbeafe] text-[#2563eb] uppercase tracking-wide",
-        in_transit: "bg-[#ede9fe] text-[#7c3aed] uppercase tracking-wide",
-        delivered:  "bg-[#e6f2ea] text-[#1f8a3e] uppercase tracking-wide",
-        cancelled:  "bg-[#fee2e2] text-[#dc2626] uppercase tracking-wide",
-        buy:        "bg-[#e6f2ea] text-[#1f8a3e] uppercase tracking-wide",
-        sell:       "bg-[#dbeafe] text-[#2563eb] uppercase tracking-wide",
+        pending:    "bg-[var(--notice-tint)] text-[var(--notice)]",
+        confirmed:  "bg-[var(--notice-tint)] text-[var(--notice)]",
+        in_transit: "bg-[var(--notice-tint)] text-[var(--notice)]",
+        delivered:  "bg-[var(--accent-tint)] text-[var(--accent-ink)]",
+        cancelled:  "bg-[var(--danger-tint)] text-[var(--danger)]",
+        buy:        "bg-[var(--surface-sunk)] text-[var(--text-muted)]",
+        sell:       "bg-[var(--surface-sunk)] text-[var(--text-muted)]",
       },
     },
     defaultVariants: {
