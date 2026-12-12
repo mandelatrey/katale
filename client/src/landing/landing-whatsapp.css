@@ -156,8 +156,9 @@
   justify-items: start;
   gap: var(--lp-4);
 }
+/* Phone width, so it reads as a phone rather than desktop WhatsApp. */
 .lwh-preview {
-  width: 100%;
+  width: min(100%, 400px);
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 20px;
@@ -218,7 +219,7 @@
 .lwh-conversation {
   display: grid;
   gap: var(--lp-3);
-  min-height: 520px;
+  min-height: 480px;
   align-content: start;
   padding: var(--lp-4);
   background: var(--bg);
@@ -234,7 +235,7 @@
 .lwh-bubble {
   display: grid;
   gap: var(--lp-1);
-  max-width: min(88%, 30rem);
+  max-width: 88%;
   padding: var(--lp-2) var(--lp-3);
   border-radius: 12px;
   font-size: var(--text-base);
@@ -422,7 +423,7 @@
   text-align: center;
 }
 .lwh-preview-caption {
-  max-width: 36rem;
+  max-width: 400px;
   color: var(--text-subtle);
   font-size: var(--text-sm);
 }
