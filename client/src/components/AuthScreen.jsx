@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useId } from "react";
+import { Link } from "react-router-dom";
 import PhoneInput from "./PhoneInput.jsx";
 
 const PHONE_RE = /^\+[1-9]\d{7,14}$/;
@@ -545,13 +546,15 @@ export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyC
       {/* ── Left panel — brand ── */}
       <div className="auth-left">
         <div className="auth-left-inner">
-          <img
-            src="/assets/agribridge-logo-white.svg"
-            alt="Agribridge"
-            width="120"
-            height="28"
-            className="auth-logo"
-          />
+          <Link to="/" className="auth-home-link" aria-label="Agribridge home">
+            <img
+              src="/assets/agribridge-logo-white.svg"
+              alt=""
+              width="120"
+              height="28"
+              className="auth-logo"
+            />
+          </Link>
           <div className="auth-left-body">
             <h1 className="auth-headline">
               Know <span className="auth-ruled">the price</span> before you load the truck.
@@ -575,7 +578,7 @@ export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyC
       {/* ── Right panel — form ── */}
       <div className="auth-right">
         {/* Mobile-only logo — the left brand panel is hidden below 640px */}
-        <div className="auth-logo-mobile" role="img" aria-label="Agribridge" />
+        <Link to="/" className="auth-logo-mobile" aria-label="Agribridge home" />
         <div className="auth-form-card">
           {/* Tab toggle */}
           <div className="auth-tabs" role="tablist" aria-label="Account">
@@ -664,36 +667,43 @@ export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyC
       <style>{`
         .auth-root {
           display: flex;
+          width: 100%;
           min-height: 100vh;
           font-family: var(--font);
           color: var(--text);
         }
 
-        /* ── Left panel: flat ink, type does the work ── */
+        /* ── Left panel: flat ink, type does the work. It grows with the
+           window (about 45%) so wide screens aren't a narrow strip of ink
+           beside a large empty area. ── */
         .auth-left {
-          width: 40%;
-          max-width: 520px;
+          width: 45%;
           min-width: 300px;
           flex-shrink: 0;
           background: var(--ink);
           color: var(--on-ink);
           display: flex;
           flex-direction: column;
-          padding: 48px;
+          padding: clamp(40px, 4.5vw, 88px) clamp(36px, 4.5vw, 96px);
         }
         .auth-left-inner {
           flex: 1;
           display: flex;
           flex-direction: column;
         }
-        .auth-logo {
-          height: 28px;
-          width: auto;
+        .auth-home-link {
+          display: inline-block;
           align-self: flex-start;
-          object-fit: contain;
           margin-bottom: 96px;
+          border-radius: var(--radius-sm);
         }
-        .auth-left-body { flex: 1; }
+        .auth-logo {
+          display: block;
+          height: clamp(28px, 2.2vw, 40px);
+          width: auto;
+          object-fit: contain;
+        }
+        .auth-left-body { flex: 1; max-width: 560px; }
         .auth-headline {
           font-size: clamp(1.75rem, 2.6vw, 2.25rem);
           font-weight: 600;
@@ -738,12 +748,12 @@ export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyC
           display: flex;
           align-items: center;
           justify-content: center;
-          padding: 48px 24px;
+          padding: 48px clamp(24px, 4vw, 80px);
           min-height: 100vh;
         }
         .auth-form-card {
           width: 100%;
-          max-width: 400px;
+          max-width: clamp(400px, 28vw, 480px);
         }
 
         /* Segmented control: Log in / Sign up */
@@ -920,7 +930,7 @@ export default function AuthScreen({ onLogin, onSignup, onVerifyStart, onVerifyC
         /* ── Tablet ── */
         @media (max-width: 900px) and (min-width: 641px) {
           .auth-left { width: 44%; min-width: 260px; padding: 32px; }
-          .auth-logo { margin-bottom: 64px; }
+          .auth-home-link { margin-bottom: 64px; }
           .auth-ledger { grid-template-columns: 1fr; row-gap: 4px; }
           .auth-ledger dd { margin-bottom: 8px; }
         }

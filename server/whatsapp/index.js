@@ -6,10 +6,13 @@ import User from "../models/User.js";
 import { route } from "./router.js";
 import { getSessionStore } from "./sessions.js";
 import { formatReply } from "./formatter.js";
-import { providerFromRequest } from "./providers/index.js";
+import { metaProvider as provider } from "./providers/meta.js";
 import { claimInboundMessage } from "./idempotency.js";
 import { describeWebhookBody, maskPhone } from "./log.js";
 import { runAgent } from "../ai/index.js";
+import { handleSignup, selfSignupEnabled } from "./signup.js";
+import { aiDailyLimit, claimAiMessage } from "./quota.js";
+import * as t from "./templates.js";
 import { ensureDb, dbStatus, describeDbError } from "../lib/db.js";
 
 const FALLBACK_REPLY =
@@ -18,7 +21,8 @@ const FALLBACK_REPLY =
 export const DB_UNAVAILABLE_REPLY =
   "Sorry, I can't reach our records right now. Please try again in a few minutes.";
 
-// Only numbers that belong to a User in the app may use the bot.
+// Unknown numbers sign themselves up (see signup.js). This reply is only
+// used when WHATSAPP_SELF_SIGNUP=0 turns that off.
 export const NOT_REGISTERED_REPLY =
   "This number isn't registered with Agribridge, so I can't help with that here. " +
   "Please ask the Agribridge team to add you as a user.";
@@ -35,7 +39,7 @@ const MENU_COMMAND = /^(help|menu|stock|hi|hello|hey|hallo|habari)[\s.!?]*$/i;
 /**
  * Local testing without a phone: WHATSAPP_DRY_RUN=1 builds the reply while
  * the request waits and returns it as JSON instead of sending it through
- * Meta or Twilio. Never in production, and never for requests that came
+ * Meta. Never in production, and never for requests that came
  * through a tunnel or proxy (they carry x-forwarded-for) — the reply holds
  * account data, so only a client on this machine may read it.
  */
@@ -47,8 +51,9 @@ export function dryRunAllowed(req) {
   );
 }
 
-function sendEmptyTwiml(res) {
-  res.type("text/xml").status(200).send("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>");
+// Meta only needs a 200; anything else makes it retry the delivery.
+function ack(res) {
+  res.sendStatus(200);
 }
 
 /** Whether registered senders get the AI agent, and if not, why not. */
@@ -61,6 +66,8 @@ export function aiStatus() {
   }
   return {
     enabled: true,
+    dailyLimit: aiDailyLimit() || null,
+    selfSignup: selfSignupEnabled(),
     model: process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat",
     fallbackModels: (process.env.OPENROUTER_FALLBACK_MODELS || "")
       .split(",")
@@ -97,11 +104,9 @@ router.get("/webhook", (req, res) => {
 });
 
 router.post("/webhook", async (req, res) => {
-  let provider;
   let message;
 
   try {
-    provider = providerFromRequest(req);
     console.log(`[whatsapp] webhook POST (${provider.name}): ${describeWebhookBody(req.body)}`);
     if (!provider.verifyRequest(req)) {
       console.warn(`[whatsapp] rejected ${provider.name} webhook with 403: signature check failed`);
@@ -110,10 +115,10 @@ router.post("/webhook", async (req, res) => {
     message = await provider.parseInbound(req);
   } catch (err) {
     console.error("[whatsapp] parseInbound failed:", err);
-    return sendEmptyTwiml(res);
+    return ack(res);
   }
 
-  if (!message) return sendEmptyTwiml(res);
+  if (!message) return ack(res);
 
   console.log(
     `[whatsapp] inbound ${message.messageId} from ${maskPhone(message.fromPhoneE164)}` +
@@ -132,9 +137,9 @@ router.post("/webhook", async (req, res) => {
   }
 
   // Acknowledge the provider before database, AI, or outbound API work.
-  // Twilio treats a slow webhook as error 11200 and Meta retries slow
-  // deliveries, so the reply is produced after the response is sent.
-  sendEmptyTwiml(res);
+  // Meta retries slow deliveries, so the reply is produced after the
+  // response is sent.
+  ack(res);
 
   // On Vercel the function can be frozen once the response ends, which
   // would drop the reply mid-flight. waitUntil keeps it alive until the
@@ -177,10 +182,17 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
 
   try {
     const user = await User.findOne({ phoneE164: message.fromPhoneE164 });
-    if (!user) {
-      // No database reads, no AI call, no session for unknown numbers.
+    if (!user && selfSignupEnabled()) {
+      // Unknown number: the sign-up questions. No AI, no account data.
+      const session = await getSessionStore().load(message.fromPhoneE164);
+      ({ reply, nextSession } = await handleSignup({ message, session }));
+    } else if (!user) {
       console.log(`[whatsapp] unregistered sender ${maskPhone(message.fromPhoneE164)}, sent registration notice`);
       reply = NOT_REGISTERED_REPLY;
+    } else if (user.blocked) {
+      // Blocked by the team: no reply at all, so nothing is spent on them.
+      console.log(`[whatsapp] ignored ${message.messageId} from blocked user ${maskPhone(message.fromPhoneE164)}`);
+      return;
     } else {
       const session = await getSessionStore().load(message.fromPhoneE164);
       const actor = { userId: user._id.toString(), role: user.role, source: "whatsapp" };
@@ -224,6 +236,14 @@ async function buildReply(ctx) {
     return routerReply(ctx);
   }
 
+  const quota = await claimAiMessage(ctx.user);
+  if (!quota.allowed) {
+    console.log(
+      `[whatsapp] ${maskPhone(ctx.message.fromPhoneE164)} is over the daily AI limit (${quota.used}/${quota.limit}); keyword router only`,
+    );
+    return overLimitReply(ctx, quota.limit);
+  }
+
   try {
     return await runAgent(ctx);
   } catch (err) {
@@ -231,6 +251,14 @@ async function buildReply(ctx) {
     // The agent's session only holds chat history; start the router fresh.
     return routerReply({ ...ctx, session: null }, { aiFailed: true });
   }
+}
+
+// Over the daily AI limit: keyword commands (PRICE, STOCK, "maize prices",
+// ...) still work; anything that needs the AI gets the limit notice.
+async function overLimitReply(ctx, limit) {
+  const result = await route(ctx);
+  const reply = result.kind === "unknown" ? t.aiLimitReached({ limit }) : formatReply(result);
+  return { reply, nextSession: result.nextSession };
 }
 
 async function routerReply(ctx, { aiFailed = false } = {}) {
@@ -241,11 +269,5 @@ async function routerReply(ctx, { aiFailed = false } = {}) {
     aiFailed && actionResult.kind === "unknown" ? { ...actionResult, kind: "ai_unavailable" } : actionResult;
   return { reply: formatReply(result), nextSession: actionResult.nextSession };
 }
-
-router.post("/status", (req, res) => {
-  const { MessageSid, MessageStatus, ErrorCode } = req.body ?? {};
-  console.log("[twilio] status:", MessageSid, MessageStatus, ErrorCode ?? "");
-  res.status(200).end();
-});
 
 export default router;

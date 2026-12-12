@@ -35,6 +35,64 @@ export function resumed({ first_name } = {}) {
   return `${greeting} Messages are on again.\n\nReply *HELP* to see what you can ask.`;
 }
 
+// ── Self sign-up on WhatsApp (see signup.js) ────────────────────────────────
+
+export function signupWelcome() {
+  return (
+    `Welcome to *Agribridge*. I share market prices, nearby markets and what we're buying.\n\n` +
+    `To set you up, what's your name?`
+  );
+}
+
+export function signupAskName() {
+  return `Please send just your name, for example *Sarah Nakato*.`;
+}
+
+export function signupAskDistrict({ first_name } = {}) {
+  return `Thanks, *${first_name}*. Which district are you in? For example *Masaka*.`;
+}
+
+export function signupAskDistrictAgain() {
+  return `Please type the name of your district, for example *Masaka*.`;
+}
+
+/** The exact question shown; it is stored as the user's consent copy. */
+export function signupAskConsent() {
+  return (
+    `Would you like price updates and market alerts from Agribridge on WhatsApp?\n` +
+    `Reply *YES* or *NO*. You can reply *STOP* anytime.`
+  );
+}
+
+export function signupAskConsentAgain() {
+  return `Please reply *YES* for price updates and alerts, or *NO* to skip them.`;
+}
+
+export function signupComplete({ first_name, optedIn, networks = [] }) {
+  const lines = [`You're set up, *${first_name}*.`];
+  if (networks.length) {
+    lines.push(`You're listed with ${networks.map((n) => `*${n}*`).join(", ")}.`);
+  }
+  lines.push(optedIn ? `We'll send you price updates and alerts.` : `We won't send you updates unless you ask.`);
+  lines.push(``, `Try "Price of maize in Gulu", or reply *HELP* for more.`);
+  return lines.join("\n");
+}
+
+export function signupStopped() {
+  return `Okay, we won't message you. Send us any message if you'd like to join later.`;
+}
+
+/** Daily AI allowance used up; keyword commands still work. */
+export function aiLimitReached({ limit }) {
+  return [
+    `You've asked ${limit} questions today, the daily limit. Questions open again tomorrow.`,
+    ``,
+    `Until then, reply with one word:`,
+    `*PRICE* — today's market prices`,
+    `*STOCK* — what we're buying now`,
+  ].join("\n");
+}
+
 /** Menu for "Hi" / "HELP": the AI answers free questions, so lead with examples. */
 export function keywordHelp({ first_name } = {}) {
   return [

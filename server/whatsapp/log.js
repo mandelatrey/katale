@@ -15,7 +15,6 @@ export function maskPhone(phone) {
 /**
  * One-line summary of a webhook body, without message content.
  * Meta: object, field, and counts of messages/statuses.
- * Twilio: just notes that it is a Twilio form post.
  */
 export function describeWebhookBody(body) {
   if (body?.object) {
@@ -28,6 +27,5 @@ export function describeWebhookBody(body) {
       `statuses=${value.statuses?.length ?? 0}`,
     ].join(" ");
   }
-  if (typeof body?.From === "string") return "twilio form post";
   return "unrecognised body";
 }

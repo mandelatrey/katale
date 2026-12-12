@@ -191,7 +191,7 @@ function NetworkRow({ network, isMobile, canManageNetworks, onEdit, onDelete, on
           <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
             {contact.name}
             {contact.role && <span style={{ fontWeight: 400, color: 'var(--text-subtle)' }}>, {contact.role}</span>}
-            {contact.linkedUser && <LinkedBadge style={{ marginLeft: 6 }} />}
+            {contact.linkedUser && <LinkedBadge role={contact.linkedUser.role} style={{ marginLeft: 6 }} />}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4 }}>
             <a

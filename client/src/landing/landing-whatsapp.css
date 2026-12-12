@@ -1,0 +1,495 @@
+/* The WhatsApp walkthrough on the home page (LandingWhatsApp.jsx).
+   The sample chat uses Agribridge's own palette rather than WhatsApp's, so
+   it reads as an illustration of the bot, not a copy of the app. */
+
+.lwh-section {
+  background: var(--surface-sunk);
+}
+.lwh-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 24px 64px;
+  margin-bottom: 40px;
+}
+.lwh-heading h2 {
+  max-width: 20ch;
+}
+.lwh-mark {
+  display: block;
+  margin-bottom: 16px;
+  color: var(--accent);
+}
+.lwh-heading > p {
+  max-width: 30rem;
+  color: var(--text-muted);
+  font-size: var(--text-lg);
+  line-height: 1.55;
+}
+
+/* Farmer or buyer: two tabs on one track, like the app's segmented tabs. */
+.lwh-audiences {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 32px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--surface-hover);
+}
+.lwh-audiences button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 56px;
+  padding: 8px 20px 8px 16px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.lwh-audiences button svg {
+  grid-row: span 2;
+}
+.lwh-audiences button span {
+  grid-column: 2;
+  color: var(--text-subtle);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.lwh-audiences button[aria-selected='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+.lwh-audiences button[aria-selected='true'] svg {
+  color: var(--accent);
+}
+
+.lwh-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 40px clamp(32px, 6vw, 96px);
+}
+/* The steps stay beside the chat while it scrolls past. */
+.lwh-guide {
+  position: sticky;
+  top: 24px;
+}
+
+/* Steps of the conversation. The pressed one is a raised sheet. */
+.lwh-steps {
+  display: grid;
+  gap: 4px;
+  margin: 0 -16px;
+}
+.lwh-steps button {
+  display: block;
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.lwh-steps button:hover {
+  background: var(--surface-hover);
+}
+.lwh-steps button[aria-pressed='true'] {
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.lwh-step-copy {
+  display: grid;
+  gap: 2px;
+}
+.lwh-step-title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.lwh-step-copy > span {
+  color: var(--text-muted);
+  font-size: var(--text-base);
+}
+.lwh-step-compact,
+.lwh-mobile-step-description {
+  display: none;
+}
+
+.lwh-inclusion {
+  display: flex;
+  gap: 12px;
+  margin-top: 32px;
+  color: var(--text-muted);
+  font-size: var(--text-base);
+}
+.lwh-inclusion svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--text-subtle);
+}
+.lwh-inclusion span {
+  color: var(--text-subtle);
+}
+.lwh-action {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-top: 24px;
+}
+.lwh-action > p {
+  color: var(--text-subtle);
+  font-size: var(--text-sm);
+}
+.lwh-web-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--text-muted);
+  font-size: var(--text-base);
+}
+
+/* ── The sample chat ── */
+.lwh-preview-wrap {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+}
+.lwh-preview {
+  width: min(100%, 420px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.lwh-whatsapp-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  color: var(--accent);
+}
+.lwh-whatsapp-brand strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.lwh-whatsapp-brand span {
+  margin-left: auto;
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+.lwh-chat-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.lwh-avatar {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+}
+.lwh-contact {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.lwh-contact strong {
+  font-weight: 600;
+}
+.lwh-contact span {
+  color: var(--on-ink-muted);
+  font-size: var(--text-xs);
+}
+.lwh-chat-tools {
+  display: flex;
+  gap: 16px;
+  color: var(--on-ink-muted);
+}
+.lwh-conversation {
+  display: grid;
+  gap: 10px;
+  min-height: 520px;
+  align-content: start;
+  padding: 16px;
+  background: var(--bg);
+}
+.lwh-chat-context {
+  justify-self: center;
+  padding: 2px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+.lwh-bubble {
+  display: grid;
+  gap: 2px;
+  max-width: 88%;
+  padding: 8px 12px 6px;
+  border-radius: 12px;
+  font-size: var(--text-base);
+  line-height: 1.45;
+}
+.lwh-farmer {
+  justify-self: end;
+  border-bottom-right-radius: 4px;
+  background: var(--accent-tint);
+}
+.lwh-team {
+  justify-self: start;
+  border: 1px solid var(--line-soft);
+  border-bottom-left-radius: 4px;
+  background: var(--surface);
+}
+.lwh-sender {
+  color: var(--accent-ink);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.lwh-team .lwh-sender {
+  color: var(--text-muted);
+}
+.lwh-message-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  color: var(--text-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.lwh-farmer .lwh-message-meta svg {
+  color: var(--notice);
+}
+
+/* Sample card under the chat. */
+.lwh-result {
+  margin-top: 4px;
+}
+.lwh-sample-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: var(--text-base);
+}
+.lwh-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-md);
+}
+.lwh-card-title svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.lwh-card-title strong {
+  font-weight: 600;
+}
+.lwh-card-label {
+  margin-top: -6px;
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+.lwh-location {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+}
+.lwh-profile-fields,
+.lwh-briefing {
+  display: grid;
+  gap: 8px 24px;
+}
+.lwh-profile-fields {
+  grid-template-columns: auto auto;
+  justify-content: start;
+}
+.lwh-briefing > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.lwh-profile-fields dt,
+.lwh-briefing dt {
+  color: var(--text-subtle);
+  font-size: var(--text-sm);
+}
+.lwh-profile-fields dd {
+  font-weight: 600;
+}
+.lwh-briefing dd {
+  text-align: right;
+}
+.lwh-volume {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text-muted);
+}
+.lwh-volume strong {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+}
+.lwh-volume strong span {
+  font-size: var(--text-md);
+  font-weight: 400;
+}
+.lwh-payment-events {
+  display: grid;
+  gap: 10px;
+}
+.lwh-payment-events li {
+  display: flex;
+  gap: 10px;
+}
+.lwh-payment-events li > span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  font-size: var(--text-xs);
+}
+.lwh-payment-pending > span {
+  background: var(--notice-tint) !important;
+  color: var(--notice) !important;
+}
+.lwh-payment-events div {
+  display: grid;
+}
+.lwh-payment-events strong {
+  font-weight: 600;
+}
+.lwh-payment-events small {
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+.lwh-card-footnote {
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.lwh-compose-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 4px;
+  background: var(--surface);
+  color: var(--text-subtle);
+}
+.lwh-compose-preview > span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  font-size: var(--text-base);
+}
+.lwh-compose-preview > svg {
+  box-sizing: content-box;
+  padding: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+.lwh-mock-note {
+  padding: 4px 16px 12px;
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+.lwh-preview-caption {
+  max-width: 420px;
+  color: var(--text-subtle);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+@media (max-width: 1000px) {
+  .lwh-guide {
+    position: static;
+  }
+  .lwh-heading,
+  .lwh-layout {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .lwh-heading > p {
+    font-size: var(--text-md);
+  }
+  .lwh-audiences {
+    display: grid;
+  }
+  .lwh-audiences button {
+    padding-inline: 12px;
+  }
+  /* The steps become four short tabs; the chosen step's description shows
+     underneath them. */
+  .lwh-steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 0;
+  }
+  .lwh-steps button {
+    display: grid;
+    place-items: center;
+    min-height: 56px;
+    padding: 8px 6px;
+    text-align: center;
+  }
+  .lwh-step-copy .lwh-step-title,
+  .lwh-step-copy > span {
+    display: none;
+  }
+  .lwh-step-copy .lwh-step-compact {
+    display: block;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .lwh-mobile-step-description {
+    display: block;
+    margin-top: 12px;
+    color: var(--text-muted);
+    font-size: var(--text-base);
+  }
+  .lwh-conversation {
+    min-height: 0;
+  }
+}

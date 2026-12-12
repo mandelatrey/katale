@@ -135,15 +135,27 @@ function UserRow({ user, isAdmin, onDelete, onUpdatePermissions, onEdit }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{user.name}</span>
             <RoleBadge role={user.role} />
-            {!user.active && (
+            {user.blocked ? (
+              <span title="Blocked by the team: the WhatsApp bot ignores them and they can't log in" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-on-accent)', background: 'var(--danger)', padding: '1px 6px', borderRadius: 3 }}>
+                Blocked
+              </span>
+            ) : !user.active && (
               <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--danger)', background: 'var(--danger-tint)', padding: '1px 5px', borderRadius: 3 }}>
-                INACTIVE
+                Inactive
+              </span>
+            )}
+            {user.signupChannel === 'whatsapp' && (
+              <span title="Signed up on their own through the WhatsApp bot" style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-muted)', background: 'var(--surface-sunk)', padding: '1px 6px', borderRadius: 3 }}>
+                Joined on WhatsApp
               </span>
             )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
             <Phone className="h-3 w-3" style={{ color: 'var(--text-subtle)' }} />
             <span style={{ fontSize: 12, color: 'var(--text-subtle)', fontFamily: 'var(--font-mono)' }}>{user.phoneE164}</span>
+            {user.location && (
+              <span style={{ fontSize: 12, color: 'var(--text-subtle)' }}>, {user.location}</span>
+            )}
           </div>
         </div>
 
@@ -415,8 +427,25 @@ function AddUserModal({ onClose, onSave, defaultRole }) {
   );
 }
 
-function EditUserModal({ user, onClose, onSave }) {
-  const [form, setForm] = useState({ name: user.name, active: user.active });
+// The toggle sits inside a <label>, so clicking the text flips it too.
+function Switch({ on, onToggle, color = 'var(--accent)', label }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={onToggle}
+      style={{ width: 32, height: 18, padding: 0, border: 0, borderRadius: 9, background: on ? color : 'var(--line-field)', position: 'relative', cursor: 'pointer', transition: 'background var(--dur-fast) var(--ease)', flexShrink: 0 }}
+    >
+      <span style={{ display: 'block', width: 14, height: 14, borderRadius: '50%', background: 'var(--surface)', position: 'absolute', top: 2, left: on ? 16 : 2, transition: 'left var(--dur-fast) var(--ease)', boxShadow: 'var(--shadow-sm)' }} />
+    </button>
+  );
+}
+
+function EditUserModal({ user, currentUser, onClose, onSave }) {
+  const [form, setForm] = useState({ name: user.name, active: user.active, blocked: !!user.blocked });
+  const isSelf = currentUser?._id === user._id || currentUser?.id === user._id;
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -425,7 +454,7 @@ function EditUserModal({ user, onClose, onSave }) {
     setError('');
     setSaving(true);
     try {
-      await onSave(user._id, { name: form.name.trim(), active: form.active });
+      await onSave(user._id, { name: form.name.trim(), active: form.active, blocked: form.blocked });
       onClose();
     } catch (err) {
       setError(err.message || 'Failed to update user');
@@ -462,14 +491,20 @@ function EditUserModal({ user, onClose, onSave }) {
             />
           </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-            <div
-              onClick={() => setForm(f => ({ ...f, active: !f.active }))}
-              style={{ width: 32, height: 18, borderRadius: 9, background: form.active ? 'var(--accent)' : 'var(--line)', position: 'relative', cursor: 'pointer', transition: 'background 0.2s ease', flexShrink: 0 }}
-            >
-              <div style={{ width: 14, height: 14, borderRadius: '50%', background: 'var(--surface)', position: 'absolute', top: 2, left: form.active ? 16 : 2, transition: 'left 0.2s ease', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
-            </div>
+            <Switch label="Account active" on={form.active} onToggle={() => setForm(f => ({ ...f, active: !f.active }))} />
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Account active</span>
           </label>
+          {!isSelf && (
+            <div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <Switch label="Blocked" on={form.blocked} color="var(--danger)" onToggle={() => setForm(f => ({ ...f, blocked: !f.blocked }))} />
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Blocked</span>
+              </label>
+              <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 4, marginLeft: 40, lineHeight: 1.5 }}>
+                The WhatsApp bot ignores a blocked user and they can’t log in. Unlike STOP, they can’t undo it themselves.
+              </div>
+            </div>
+          )}
           {error && <div style={{ fontSize: 12, color: 'var(--danger)', padding: '8px 10px', background: 'var(--danger-tint)', borderRadius: 6 }}>{error}</div>}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
             <button type="button" onClick={onClose} style={{ padding: '8px 16px', border: '1px solid var(--line)', borderRadius: 6, background: 'var(--surface)', fontSize: 12, fontWeight: 400, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
@@ -669,6 +704,7 @@ export default function UsersView({ currentUser }) {
       {editUser && (
         <EditUserModal
           user={editUser}
+          currentUser={currentUser}
           onClose={() => setEditUser(null)}
           onSave={handleEdit}
         />

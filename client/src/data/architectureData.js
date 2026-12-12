@@ -392,18 +392,11 @@ export const nodes = [
     how: 'Reads META_VERIFY_TOKEN, META_PHONE_NUMBER_ID, META_ACCESS_TOKEN from env. Normalises message to {fromPhoneE164, text, timestamp}.',
   },
   {
-    id: 'provider-twilio', label: 'Twilio', category: 'whatsapp',
-    gridX: 20, gridY: 0, height: 1,
-    file: 'server/whatsapp/providers/twilio.js',
-    what: 'Twilio adapter. Parses Twilio-formatted inbound WhatsApp messages and sends replies via the Twilio Messages API.',
-    how: 'Reads TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_SMS_FROM. Status callbacks (queued→sent→delivered) logged at POST /whatsapp/status.',
-  },
-  {
     id: 'wa-webhook', label: 'WA Webhook', category: 'whatsapp',
     gridX: 17, gridY: 2, height: 3,
     file: 'server/whatsapp/index.js',
     what: 'Main WhatsApp webhook entry point. Orchestrates the 4-phase pipeline: parse inbound → route intent → format reply (AI or deterministic) → send outbound.',
-    how: 'AI formatting is on by default when OPENROUTER_API_KEY is set (WHATSAPP_AI_MIDDLEWARE=0 disables it). Always ACKs 200 so providers don\'t retry. Falls back to deterministic formatter if AI call fails.',
+    how: 'AI formatting is on by default when OPENROUTER_API_KEY is set (WHATSAPP_AI_MIDDLEWARE=0 disables it). Always ACKs 200 so Meta doesn\'t retry. Falls back to deterministic formatter if AI call fails.',
   },
   {
     id: 'wa-sessions', label: 'Sessions', category: 'whatsapp',
@@ -529,7 +522,6 @@ export const edges = [
   ['model-user', 'mongodb', 'User documents with unique index on phoneE164. passwordHash is select:false; only fetched explicitly via .select("+passwordHash").'],
   ['app', 'vercel', 'vite build outputs to client/dist/. vercel.json routes /api/* → server/index.js (serverless) and * → static client build.'],
   ['provider-meta', 'wa-webhook', 'Meta sends POST /whatsapp/webhook with JSON payload. Webhook verifies hub.challenge on GET before Meta activates the subscription.'],
-  ['provider-twilio', 'wa-webhook', 'Twilio sends POST /whatsapp/webhook as form-encoded body. Status callbacks (queued→delivered) go to POST /whatsapp/status.'],
   ['wa-webhook', 'wa-sessions', 'sessions.load(fromPhoneE164) fetches existing conversation state before routing. sessions.save() persists nextSession after reply.'],
   ['wa-webhook', 'wa-parser', 'Raw message.text passed to parse(text) which returns {intent, entities}. Entity extraction pulls commodity names and market mentions.'],
   ['wa-parser', 'wa-router', 'route({message, user, session, actor}) receives the parsed intent and calls the matching service. Returns ActionResult + nextSession.'],
