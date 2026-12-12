@@ -26,7 +26,7 @@ function CardTitle({ className, ...props }) {
   return (
     <h3
       className={cn(
-        'text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground',
+        'text-xs font-semibold text-muted-foreground',
         className
       )}
       {...props}

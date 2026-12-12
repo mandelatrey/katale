@@ -30,13 +30,13 @@ export const PAYMENT_METHOD = {
 };
 
 export const TXN_TYPE = {
-  buy:  { label: 'Buy',  tone: 'green', icon: ArrowDownLeft },
-  sell: { label: 'Sell', tone: 'blue',  icon: ArrowUpRight },
+  buy:  { label: 'Buy',  tone: 'gray', icon: ArrowDownLeft },
+  sell: { label: 'Sell', tone: 'gray',  icon: ArrowUpRight },
 };
 
 export const REPORT_TYPE = {
-  price_trend:      { label: 'Price trend',      tone: 'blue',   icon: TrendingUp },
-  trade_volume:     { label: 'Trade volume',     tone: 'violet', icon: BarChart3 },
-  market_activity:  { label: 'Market activity',  tone: 'green',  icon: Store },
-  regional_summary: { label: 'Regional summary', tone: 'amber',  icon: MapIcon },
+  price_trend:      { label: 'Price trend',      tone: 'gray',   icon: TrendingUp },
+  trade_volume:     { label: 'Trade volume',     tone: 'gray', icon: BarChart3 },
+  market_activity:  { label: 'Market activity',  tone: 'gray',  icon: Store },
+  regional_summary: { label: 'Regional summary', tone: 'gray',  icon: MapIcon },
 };

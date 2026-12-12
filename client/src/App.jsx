@@ -30,6 +30,7 @@ import CoordinatorPortal from './components/CoordinatorPortal';
 import AccountModal from './components/AccountModal';
 import AddCommodityModal from './components/AddCommodityModal';
 import ArchitectureView from './components/ArchitectureView';
+import NotFound from './components/NotFound';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -97,11 +98,11 @@ function createBaseLayer(type) {
 }
 
 function getPriceLevelColor(price, priceRange) {
-  if (!priceRange || price === 'N/A' || price == null) return '#6b7280'; // gray – no data
+  if (!priceRange || price === 'N/A' || price == null) return '#56646A'; // --text-subtle: no data (white text 6.13:1)
   const ratio = (price - priceRange.min) / (priceRange.max - priceRange.min || 1);
-  if (ratio <= 0.33) return '#1f8a3e'; // green – low (best deal)
-  if (ratio <= 0.66) return '#d97706'; // amber – medium
-  return '#dc2626';                    // red – high
+  if (ratio <= 0.33) return '#1A7337'; // --accent: low, the best deal (white text 5.91:1)
+  if (ratio <= 0.66) return '#45545A'; // --text-muted: middle of the range (white text 7.87:1)
+  return '#B3261E';                    // --danger: high (white text 6.54:1)
 }
 
 function getMarkerStyle(price, priceRange, isSelected) {
@@ -112,11 +113,11 @@ function getMarkerStyle(price, priceRange, isSelected) {
   const bg = getPriceLevelColor(typeof price === 'number' ? price : 'N/A', priceRange);
   
   // Border adjustments: 1px thin, 30% opacity on active (isSelected) states
-  const strokeColor = isSelected ? 'rgba(26, 107, 48, 0.3)' : 'rgba(255, 255, 255, 0.8)';
-  const strokeWidth = 1;
+  const strokeColor = isSelected ? '#0F1C1A' : 'rgba(255, 255, 255, 0.8)';
+  const strokeWidth = isSelected ? 2 : 1;
 
   // Estimate text width (rough approximation for 11px sans-serif)
-  const textWidth = priceText.length * 6.5;
+  const textWidth = priceText.length * 7;
   const totalWidth = Math.max(textWidth + 34, 40);
 
   const dotSize = isSelected ? 5 : 4;
@@ -124,9 +125,8 @@ function getMarkerStyle(price, priceRange, isSelected) {
 
   const svg = `<svg width="${totalWidth}" height="32" viewBox="0 0 ${totalWidth} 32" xmlns="http://www.w3.org/2000/svg">
     <rect x="0.5" y="0.5" width="${totalWidth - 1}" height="24" rx="12" fill="${bg}" stroke="${strokeColor}" stroke-width="${strokeWidth}"/>
-    <circle cx="12" cy="12.5" r="${dotSize + 2}" fill="rgba(255,255,255,0.2)"/>
-    <circle cx="12" cy="12.5" r="${dotSize}" fill="${dotColor}"/>
-    <text x="24" y="16.5" font-family="'IBM Plex Sans', -apple-system, sans-serif" font-size="11" font-weight="700" fill="white">${priceText}</text>
+        <circle cx="12" cy="12.5" r="${dotSize}" fill="${dotColor}"/>
+    <text x="24" y="16.5" font-family="'IBM Plex Sans', -apple-system, sans-serif" font-size="12" font-weight="600" fill="white">${priceText}</text>
     <path d="M ${totalWidth/2 - 5} 24.5 L ${totalWidth/2} 30 L ${totalWidth/2 + 5} 24.5" fill="${bg}" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linejoin="round"/>
   </svg>`;
 
@@ -423,8 +423,8 @@ function App() {
 
   if (authLoading) {
     return (
-      <div style={{ minHeight: '100vh', background: '#0d3b1a', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ width: 32, height: 32, border: '2px solid rgba(255,255,255,0.2)', borderTopColor: '#4ec96b', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+      <div style={{ minHeight: '100vh', background: 'var(--ink)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ width: 32, height: 32, border: '2px solid rgba(255,255,255,0.2)', borderTopColor: 'var(--green-400)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       </div>
     );
@@ -476,7 +476,7 @@ function App() {
             />
             <Route path={ROUTES.USERS} element={<UsersView currentUser={user} />} />
             <Route path={ROUTES.ARCHITECTURE} element={<ArchitectureView />} />
-            <Route path="*" element={<Navigate to={ROUTES.TRANSACTIONS} replace />} />
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </div>
       )}
@@ -485,12 +485,12 @@ function App() {
       <div style={{ display: (!isMobile && location.pathname !== ROUTES.MAP) ? 'none' : 'contents' }}>
       <div className="sidebar">
         {/* ── Sidebar Header (fixed top) ── */}
-        <div style={{ flexShrink: 0, backgroundColor: '#fff', padding: '20px 20px 12px', borderBottom: '1px solid #f3f4f6' }}>
+        <div style={{ flexShrink: 0, backgroundColor: 'var(--surface)', padding: '20px 20px 12px', borderBottom: '1px solid var(--surface-sunk)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <h1 style={{ fontSize: 15, fontWeight: 600, color: '#111827' }}>Commodity prices</h1>
+            <h1 style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>Commodity prices</h1>
             <button 
               onClick={() => setCurrency(currency === 'UGX' ? 'USD' : 'UGX')}
-              style={{ padding: '2px 6px', fontSize: 10, fontWeight: 600, border: '1px solid #e5e7eb', borderRadius: 'var(--radius-sm)', backgroundColor: '#fff', color: '#4b5563', cursor: 'pointer' }}
+              style={{ padding: '2px 6px', fontSize: 12, fontWeight: 600, border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)', backgroundColor: 'var(--surface)', color: 'var(--text-muted)', cursor: 'pointer' }}
             >
               {currency}
             </button>
@@ -501,26 +501,26 @@ function App() {
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <div
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', border: '1px solid #e5e7eb', borderRadius: 8, marginBottom: 12, cursor: 'pointer', userSelect: 'none' }}
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', border: '1px solid var(--line)', borderRadius: 8, marginBottom: 12, cursor: 'pointer', userSelect: 'none' }}
                 >
-                  <span style={{ fontSize: 12, color: '#6b7280' }}>Region: <span style={{ color: '#374151', fontWeight: 500 }}>{selectedRegion === 'All' ? 'All regions' : selectedRegion}</span></span>
-                  <ChevronDown style={{ width: 14, height: 14, color: '#9ca3af' }} />
+                  <span style={{ fontSize: 12, color: 'var(--text-subtle)' }}>Region: <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>{selectedRegion === 'All' ? 'All regions' : selectedRegion}</span></span>
+                  <ChevronDown style={{ width: 14, height: 14, color: 'var(--text-subtle)' }} />
                 </div>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="start"
-                style={{ width: 200, zIndex: 1100, backgroundColor: '#fff', borderRadius: 8, border: '1px solid #e5e7eb', boxShadow: '0 4px 16px rgba(0,0,0,.10)', padding: '6px', fontFamily: 'inherit' }}
+                style={{ width: 200, zIndex: 1100, backgroundColor: 'var(--surface)', borderRadius: 8, border: '1px solid var(--line)', boxShadow: '0 4px 16px rgba(0,0,0,.10)', padding: '6px', fontFamily: 'inherit' }}
               >
-                <div style={{ fontSize: 9, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '4px 8px 6px' }}>Region</div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-subtle)', padding: '4px 8px 6px' }}>Region</div>
                 <DropdownMenuRadioGroup value={selectedRegion} onValueChange={setSelectedRegion}>
                   {regions.map(r => (
                     <DropdownMenuRadioItem
                       key={r}
                       value={r}
-                      style={{ fontSize: 12, fontWeight: 500, color: '#374151', borderRadius: 6, padding: '6px 8px 6px 28px', cursor: 'pointer' }}
-                      className="focus:bg-[#e6f2ea] data-[state=checked]:font-semibold data-[state=checked]:text-[#1a6b30]"
+                      style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-muted)', borderRadius: 6, padding: '6px 8px 6px 28px', cursor: 'pointer' }}
+                      className="focus:bg-[var(--accent-tint)] data-[state=checked]:font-semibold data-[state=checked]:text-[var(--text)]"
                     >
-                      {r === 'All' ? 'All Regions' : r}
+                      {r === 'All' ? 'All regions' : r}
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
@@ -536,15 +536,15 @@ function App() {
                 placeholder="Search by market or district…"
                 value={desktopSearch}
                 onChange={e => setDesktopSearch(e.target.value)}
-                style={{ width: '100%', paddingLeft: 32, paddingRight: 12, paddingTop: 8, paddingBottom: 8, backgroundColor: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, fontSize: 12, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }}
+                style={{ width: '100%', paddingLeft: 32, paddingRight: 12, paddingTop: 8, paddingBottom: 8, backgroundColor: 'var(--surface)', border: '1px solid var(--line-field)', borderRadius: 8, fontSize: 12, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }}
               />
-              <svg style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', width: 14, height: 14, color: '#9ca3af' }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', width: 14, height: 14, color: 'var(--text-subtle)' }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
               {desktopSearch && (
                 <button
                   onClick={() => setDesktopSearch('')}
-                  style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af', fontSize: 14, lineHeight: 1, padding: 0 }}
+                  style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-subtle)', fontSize: 14, lineHeight: 1, padding: 0 }}
                   title="Clear search"
                 >
                   ×
@@ -555,24 +555,25 @@ function App() {
         </div>
 
         {/* ── Scrollable content ── */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '0 20px', scrollbarWidth: 'thin', scrollbarColor: '#d1d5db transparent' }}>
+        <div style={{ flex: 1, overflowY: 'auto', padding: '0 20px', scrollbarWidth: 'thin', scrollbarColor: 'var(--line) transparent' }}>
           <div style={{ height: 16, flexShrink: 0 }} />
           {error && (
-            <div style={{ backgroundColor: '#fef2f2', color: '#dc2626', padding: 12, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, marginBottom: 16, border: '1px solid #fee2e2' }}>
+            <div style={{ backgroundColor: 'var(--danger-tint)', color: 'var(--danger)', padding: 12, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, marginBottom: 16, border: '1px solid var(--danger-tint)' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><TriangleAlert size={16} /> {error}</span>
-              <button onClick={() => setError(null)} style={{ opacity: 0.7, cursor: 'pointer', fontSize: 18, border: 'none', background: 'none', color: '#dc2626' }}>&times;</button>
+              <button onClick={() => setError(null)} aria-label="Dismiss error" style={{ width: 44, height: 44, cursor: 'pointer', fontSize: 18, border: 'none', background: 'none', color: 'var(--danger)' }}>&times;</button>
             </div>
           )}
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: '#111827' }}>Markets tracked</span>
-            <span style={{ backgroundColor: '#e6f2ea', color: '#1a6b30', fontSize: 9, fontWeight: 700, padding: '2px 6px', borderRadius: 4, fontFamily: 'var(--font-mono)' }}>{filteredMarkets.length}</span>
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
+              {filteredMarkets.length} {filteredMarkets.length === 1 ? 'market' : 'markets'} tracked, cheapest first
+            </p>
           </div>
 
           {/* Commodity pills - only show in map view, collapsed to 5 by default */}
           {location.pathname === ROUTES.MAP && (
             <div style={{ marginBottom: 20 }}>
-              <h3 style={{ fontSize: 9, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>Commodity</h3>
+              <h3 style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-subtle)', marginBottom: 8 }}>Commodity</h3>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                 {(showAllCommodities ? commodities : commodities.slice(0, 5)).map(c => (
                   <button
@@ -580,11 +581,11 @@ function App() {
                     style={{
                       display: 'flex', alignItems: 'center', gap: 4,
                       padding: '4px 10px', borderRadius: 6,
-                      border: selectedCommodity === c.key ? '1px solid rgba(26, 107, 48, 0.3)' : '1px solid #e5e7eb',
-                      backgroundColor: selectedCommodity === c.key ? '#e6f2ea' : '#fff',
-                      color: selectedCommodity === c.key ? '#0d3b1a' : '#4b5563',
-                      fontSize: 11, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit',
-                      transition: 'all 0.15s ease',
+                      border: selectedCommodity === c.key ? '1px solid rgba(26, 107, 48, 0.3)' : '1px solid var(--line)',
+                      backgroundColor: selectedCommodity === c.key ? 'var(--accent-tint)' : 'var(--surface)',
+                      color: selectedCommodity === c.key ? 'var(--ink)' : 'var(--text-muted)',
+                      fontSize: 12, fontWeight: 400, cursor: 'pointer', fontFamily: 'inherit',
+                      transition: 'background-color 160ms cubic-bezier(0.2, 0, 0, 1), border-color 160ms cubic-bezier(0.2, 0, 0, 1), color 160ms cubic-bezier(0.2, 0, 0, 1)',
                     }}
                     onClick={() => handleCommodityChange(c.key)}
                   >
@@ -596,11 +597,11 @@ function App() {
                   onClick={() => setShowAllCommodities(v => !v)}
                   style={{
                     padding: '4px 10px', borderRadius: 6,
-                    border: '1px solid #e5e7eb',
-                    backgroundColor: '#f9fafb',
-                    color: '#6b7280',
-                    fontSize: 11, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit',
-                    transition: 'all 0.15s ease',
+                    border: '1px solid var(--line)',
+                    backgroundColor: 'var(--bg)',
+                    color: 'var(--text-subtle)',
+                    fontSize: 12, fontWeight: 400, cursor: 'pointer', fontFamily: 'inherit',
+                    transition: 'background-color 160ms cubic-bezier(0.2, 0, 0, 1), border-color 160ms cubic-bezier(0.2, 0, 0, 1), color 160ms cubic-bezier(0.2, 0, 0, 1)',
                   }}
                 >
                   {showAllCommodities ? 'Show less' : `+${commodities.length - 5} more`}
@@ -612,11 +613,11 @@ function App() {
                     style={{
                       display: 'flex', alignItems: 'center', gap: 4,
                       padding: '4px 10px', borderRadius: 6,
-                      border: '1px dashed #1f8a3e',
-                      backgroundColor: '#fff',
-                      color: '#1f8a3e',
-                      fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
-                      transition: 'all 0.15s ease',
+                      border: '1px dashed var(--accent)',
+                      backgroundColor: 'var(--surface)',
+                      color: 'var(--accent)',
+                      fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                      transition: 'background-color 160ms cubic-bezier(0.2, 0, 0, 1), border-color 160ms cubic-bezier(0.2, 0, 0, 1), color 160ms cubic-bezier(0.2, 0, 0, 1)',
                     }}
                   >
                     <Plus size={12} /> Add
@@ -629,15 +630,15 @@ function App() {
           {/* Location */}
           <div style={{ marginBottom: 20 }}>
             <button
-              style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#1f8a3e', color: '#fff', padding: '8px 16px', borderRadius: 8, fontSize: 12, fontWeight: 500, cursor: 'pointer', border: 'none', fontFamily: 'inherit', transition: 'background 0.15s ease' }}
-              onMouseEnter={e => e.currentTarget.style.backgroundColor = '#1a6b30'}
-              onMouseLeave={e => e.currentTarget.style.backgroundColor = '#1f8a3e'}
+              style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: 'var(--accent)', color: 'var(--text-on-accent)', padding: '8px 16px', borderRadius: 8, fontSize: 12, fontWeight: 400, cursor: 'pointer', border: 'none', fontFamily: 'inherit', transition: 'background 0.15s ease' }}
+              onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--accent)'}
+              onMouseLeave={e => e.currentTarget.style.backgroundColor = 'var(--accent)'}
               onClick={handleFindNearest}
             >
               <MapPin size={16} /> Show markets near me
             </button>
             {nearestMarkets.length > 0 && (
-              <p style={{ fontSize: 10, color: '#6b7280', textAlign: 'center', marginTop: 8, marginBottom: 0, fontFamily: 'var(--font-mono)' }}>
+              <p style={{ fontSize: 12, color: 'var(--text-subtle)', textAlign: 'center', marginTop: 8, marginBottom: 0, fontFamily: 'var(--font-mono)' }}>
                 {nearestMarkets.length} markets within 50 km of your location
               </p>
             )}
@@ -664,13 +665,13 @@ function App() {
 
           {filteredMarkets.length > 0 && (
             <div style={{ textAlign: 'center', marginTop: 16, marginBottom: 8, flexShrink: 0 }}>
-              <span style={{ fontSize: 9, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Prices in {currency} per kg</span>
+              <span style={{ fontSize: 12, color: 'var(--text-subtle)' }}>Prices in {currency} per kg</span>
             </div>
           )}
         </div>
       </div>
 
-      <div className="map-container" style={{ background: '#fff' }}>
+      <div className="map-container" style={{ background: 'var(--surface)' }}>
         <div id="map" ref={mapRef} style={{ display: showMap ? 'block' : 'none' }}></div>
 
         {isMobile && (
@@ -708,9 +709,7 @@ function App() {
             )}
             {/* ── Row 1: Main Top Bar — Brand + Map Controls ── */}
             <div className="mobile-top-bar">
-              <span className="mobile-brand" style={{ display: 'flex', alignItems: 'center' }}>
-                <img src="/assets/agribridge-icon.svg" alt="Agribridge" style={{ width: 18, height: 18, marginRight: 6 }} /> Agribridge
-              </span>
+              <span className="mobile-brand" role="img" aria-label="Agribridge" />
 
               <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
                 {/* Base Map Picker — only on the commodities/map tab */}
@@ -731,27 +730,27 @@ function App() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent
                     align="end"
-                    style={{ width: 170, zIndex: 1100, backgroundColor: '#fff', borderRadius: 'var(--radius-lg)', border: '1px solid #f0f0f0', boxShadow: '0 8px 30px rgba(0,0,0,.12)', padding: '6px', fontFamily: 'inherit', overflow: 'hidden' }}
+                    style={{ width: 170, zIndex: 1100, backgroundColor: 'var(--surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--line-soft)', boxShadow: '0 8px 30px rgba(0,0,0,.12)', padding: '6px', fontFamily: 'inherit', overflow: 'hidden' }}
                   >
-                    <div style={{ fontSize: 'var(--text-2xs)', fontWeight: 'var(--weight-bold)', color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '4px 8px 8px', borderBottom: '1px solid #f0f0f0', marginBottom: 4 }}>Base Map</div>
+                    <div style={{ fontSize: 'var(--text-2xs)', fontWeight: 'var(--weight-bold)', color: 'var(--text-subtle)', padding: '4px 8px 8px', borderBottom: '1px solid var(--line-soft)', marginBottom: 4 }}>Base map</div>
                     <DropdownMenuRadioGroup value={baseLayerType} onValueChange={value => setBaseLayerType(value)}>
                       {BASE_LAYERS.map(layer => (
                         <DropdownMenuRadioItem
                           key={layer.id}
                           value={layer.id}
-                          style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--weight-medium)', color: '#374151', borderRadius: 'var(--radius-sm)', padding: '6px 8px 6px 28px', cursor: 'pointer' }}
-                          className="focus:bg-[#e6f2ea] data-[state=checked]:font-semibold data-[state=checked]:text-[#1a6b30]"
+                          style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--weight-medium)', color: 'var(--text-muted)', borderRadius: 'var(--radius-sm)', padding: '6px 8px 6px 28px', cursor: 'pointer' }}
+                          className="focus:bg-[var(--accent-tint)] data-[state=checked]:font-semibold data-[state=checked]:text-[var(--text)]"
                         >
                           {layer.label}
                         </DropdownMenuRadioItem>
                       ))}
                     </DropdownMenuRadioGroup>
-                    <DropdownMenuSeparator style={{ backgroundColor: '#f0f0f0', margin: '4px 0' }} />
+                    <DropdownMenuSeparator style={{ backgroundColor: 'var(--line-soft)', margin: '4px 0' }} />
                     <DropdownMenuCheckboxItem
                       checked={showMarkets}
                       onCheckedChange={value => setShowMarkets(Boolean(value))}
-                      style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--weight-medium)', color: '#374151', borderRadius: 'var(--radius-sm)', padding: '6px 8px 6px 28px', cursor: 'pointer' }}
-                      className="focus:bg-[#e6f2ea] data-[state=checked]:text-[#1a6b30]"
+                      style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--weight-medium)', color: 'var(--text-muted)', borderRadius: 'var(--radius-sm)', padding: '6px 8px 6px 28px', cursor: 'pointer' }}
+                      className="focus:bg-[var(--accent-tint)] data-[state=checked]:text-[var(--text)]"
                     >
                       Show markers
                     </DropdownMenuCheckboxItem>
@@ -763,7 +762,7 @@ function App() {
             {/* ── Row 2: Sub-bar — Commodity + Region selectors (only show in commodities tab) ── */}
             {activeTab === 'commodities' && (
               <div className="mobile-sub-bar">
-                <div style={{ fontSize: 11, color: '#6b7280', fontWeight: 500, whiteSpace: 'nowrap' }}>Viewing:</div>
+                <div style={{ fontSize: 12, color: 'var(--text-subtle)', fontWeight: 400, whiteSpace: 'nowrap' }}>Viewing:</div>
 
                 {/* Commodity Dropdown */}
                 <DropdownMenu modal={false}>
@@ -776,16 +775,16 @@ function App() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent
                     align="start"
-                    style={{ width: 210, zIndex: 1100, backgroundColor: '#fff', borderRadius: 'var(--radius-lg)', border: '1px solid #f0f0f0', boxShadow: '0 8px 30px rgba(0,0,0,.12)', padding: '6px', fontFamily: 'inherit', overflow: 'hidden' }}
+                    style={{ width: 210, zIndex: 1100, backgroundColor: 'var(--surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--line-soft)', boxShadow: '0 8px 30px rgba(0,0,0,.12)', padding: '6px', fontFamily: 'inherit', overflow: 'hidden' }}
                   >
-                    <div style={{ fontSize: 9, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '4px 8px 6px' }}>Commodity</div>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-subtle)', padding: '4px 8px 6px' }}>Commodity</div>
                     <DropdownMenuRadioGroup value={selectedCommodity} onValueChange={handleCommodityChange}>
                       {commodities.map(c => (
                         <DropdownMenuRadioItem
                           key={c.key}
                           value={c.key}
-                          style={{ fontSize: 12, fontWeight: 500, color: '#374151', borderRadius: 6, padding: '6px 8px 6px 28px', cursor: 'pointer' }}
-                          className="focus:bg-[#e6f2ea] data-[state=checked]:font-semibold data-[state=checked]:text-[#1a6b30]"
+                          style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-muted)', borderRadius: 6, padding: '6px 8px 6px 28px', cursor: 'pointer' }}
+                          className="focus:bg-[var(--accent-tint)] data-[state=checked]:font-semibold data-[state=checked]:text-[var(--text)]"
                         >
                           <span className="flex items-center" style={{ marginRight: '8px' }}>{c.icon}</span>
                           <span>{c.label}</span>
@@ -794,7 +793,7 @@ function App() {
                     </DropdownMenuRadioGroup>
                     {canManageCommodities && (
                       <>
-                        <DropdownMenuSeparator style={{ backgroundColor: '#f0f0f0', margin: '4px 0' }} />
+                        <DropdownMenuSeparator style={{ backgroundColor: 'var(--line-soft)', margin: '4px 0' }} />
                         <button
                           type="button"
                           onClick={() => setAddCommodityOpen(true)}
@@ -802,7 +801,7 @@ function App() {
                             display: 'flex', alignItems: 'center', gap: 6,
                             width: '100%', padding: '6px 8px', borderRadius: 6,
                             background: 'transparent', border: 'none', cursor: 'pointer',
-                            color: '#1f8a3e', fontSize: 12, fontWeight: 600, fontFamily: 'inherit',
+                            color: 'var(--accent)', fontSize: 12, fontWeight: 600, fontFamily: 'inherit',
                           }}
                         >
                           <Plus size={12} /> Add commodity
@@ -812,30 +811,28 @@ function App() {
                   </DropdownMenuContent>
                 </DropdownMenu>
 
-                <span style={{ color: '#d1d5db', fontSize: 14, userSelect: 'none' }}>·</span>
-
                 {/* Region Dropdown */}
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
                     <button className="mobile-sub-btn">
-                      <span>{selectedRegion === 'All' ? 'All Regions' : selectedRegion}</span>
+                      <span>{selectedRegion === 'All' ? 'All regions' : selectedRegion}</span>
                       <ChevronDown className="h-3 w-3 opacity-50" />
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent
                     align="start"
-                    style={{ width: 170, zIndex: 1100, backgroundColor: '#fff', borderRadius: 'var(--radius-lg)', border: '1px solid #f0f0f0', boxShadow: '0 8px 30px rgba(0,0,0,.12)', padding: '6px', fontFamily: 'inherit', overflow: 'hidden' }}
+                    style={{ width: 170, zIndex: 1100, backgroundColor: 'var(--surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--line-soft)', boxShadow: '0 8px 30px rgba(0,0,0,.12)', padding: '6px', fontFamily: 'inherit', overflow: 'hidden' }}
                   >
-                    <div style={{ fontSize: 9, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '4px 8px 6px' }}>Region</div>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-subtle)', padding: '4px 8px 6px' }}>Region</div>
                     <DropdownMenuRadioGroup value={selectedRegion} onValueChange={setSelectedRegion}>
                       {regions.map(r => (
                         <DropdownMenuRadioItem
                           key={r}
                           value={r}
-                          style={{ fontSize: 12, fontWeight: 500, color: '#374151', borderRadius: 6, padding: '6px 8px 6px 28px', cursor: 'pointer' }}
-                          className="focus:bg-[#e6f2ea] data-[state=checked]:font-semibold data-[state=checked]:text-[#1a6b30]"
+                          style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-muted)', borderRadius: 6, padding: '6px 8px 6px 28px', cursor: 'pointer' }}
+                          className="focus:bg-[var(--accent-tint)] data-[state=checked]:font-semibold data-[state=checked]:text-[var(--text)]"
                         >
-                          {r === 'All' ? 'All Regions' : r}
+                          {r === 'All' ? 'All regions' : r}
                         </DropdownMenuRadioItem>
                       ))}
                     </DropdownMenuRadioGroup>
@@ -855,8 +852,8 @@ function App() {
                 left: '50%',
                 transform: 'translateX(-50%)',
                 zIndex: 600,
-                background: '#1f8a3e',
-                color: '#fff',
+                background: 'var(--accent)',
+                color: 'var(--text-on-accent)',
                 border: 'none',
                 borderRadius: 'var(--radius-xl)',
                 padding: '10px 20px',
@@ -883,8 +880,6 @@ function App() {
                   position: 'absolute', inset: 0,
                   background: 'rgba(0,0,0,0.3)',
                   zIndex: 540,
-                  backdropFilter: 'blur(2px)',
-                  WebkitBackdropFilter: 'blur(2px)',
                 }}
               />
             )}
@@ -898,7 +893,7 @@ function App() {
                 right: 0,
                 height: 'calc(min(85vh, 560px) + 64px)',
                 zIndex: 550,
-                background: '#fff',
+                background: 'var(--surface)',
                 borderRadius: '20px 20px 0 0',
                 boxShadow: '0 -8px 32px rgba(0,0,0,0.14)',
                 display: 'flex',
@@ -911,19 +906,20 @@ function App() {
             >
               {/* Handle */}
               <div style={{ display: 'flex', justifyContent: 'center', padding: '12px 0 4px', flexShrink: 0 }}>
-                <div style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: '#d1d5db' }} />
+                <div style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: 'var(--line)' }} />
               </div>
 
               {/* Sheet Header */}
-              <div style={{ padding: '8px 20px 12px', borderBottom: '1px solid #f3f4f6', flexShrink: 0 }}>
+              <div style={{ padding: '8px 20px 12px', borderBottom: '1px solid var(--surface-sunk)', flexShrink: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>Markets</span>
-                    <span style={{ backgroundColor: '#e6f2ea', color: '#1a6b30', fontSize: 9, fontWeight: 700, padding: '2px 6px', borderRadius: 4, fontFamily: 'var(--font-mono)' }}>{filteredMarkets.length}</span>
+                    <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>
+                      {filteredMarkets.length} {filteredMarkets.length === 1 ? 'market' : 'markets'}, cheapest first
+                    </span>
                   </div>
                   <button
                     onClick={handleFindNearest}
-                    style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#1f8a3e', color: '#fff', border: 'none', borderRadius: 'var(--radius-md)', padding: '6px 12px', fontSize: 11, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' }}
+                    style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'var(--accent)', color: 'var(--text-on-accent)', border: 'none', borderRadius: 'var(--radius-md)', padding: '6px 12px', fontSize: 12, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' }}
                   >
                     <Navigation style={{ width: 12, height: 12 }} /> Find Nearest
                   </button>
@@ -936,19 +932,19 @@ function App() {
                     placeholder="Search markets…"
                     value={mobileSearch}
                     onChange={e => setMobileSearch(e.target.value)}
-                    style={{ width: '100%', paddingLeft: 32, paddingRight: 12, paddingTop: 8, paddingBottom: 8, backgroundColor: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, fontSize: 12, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }}
+                    style={{ width: '100%', paddingLeft: 32, paddingRight: 12, paddingTop: 8, paddingBottom: 8, backgroundColor: 'var(--surface)', border: '1px solid var(--line-field)', borderRadius: 8, fontSize: 12, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }}
                   />
-                  <svg style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', width: 13, height: 13, color: '#9ca3af' }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', width: 13, height: 13, color: 'var(--text-subtle)' }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                   </svg>
                 </div>
               </div>
 
               {/* Scrollable Market List */}
-              <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8, scrollbarWidth: 'thin', scrollbarColor: '#d1d5db transparent' }}>
+              <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8, scrollbarWidth: 'thin', scrollbarColor: 'var(--line) transparent' }}>
                 {loading ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, color: '#9ca3af' }}>
-                    <div style={{ width: 22, height: 22, border: '2px solid #e5e7eb', borderTopColor: '#1f8a3e', borderRadius: '50%', animation: 'spin 1s linear infinite', marginBottom: 10 }} />
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, color: 'var(--text-subtle)' }}>
+                    <div style={{ width: 22, height: 22, border: '2px solid var(--line)', borderTopColor: 'var(--accent)', borderRadius: '50%', animation: 'spin 1s linear infinite', marginBottom: 10 }} />
                     <div style={{ fontSize: 12 }}>Loading prices…</div>
                   </div>
                 ) : (
@@ -975,11 +971,11 @@ function App() {
                           onClick={() => { setSelectedMarket(m); setMobileDrawerOpen(false); }}
                           style={{
                             borderRadius: 12,
-                            border: isSelected ? '1px solid rgba(45,159,111,0.3)' : '1px solid #e5e7eb',
+                            border: isSelected ? '1px solid rgba(45,159,111,0.3)' : '1px solid var(--line)',
                             padding: '12px 14px',
                             cursor: 'pointer',
-                            backgroundColor: isSelected ? '#e6f2ea' : '#fff',
-                            transition: 'all 0.15s ease',
+                            backgroundColor: isSelected ? 'var(--accent-tint)' : 'var(--surface)',
+                            transition: 'background-color 160ms cubic-bezier(0.2, 0, 0, 1), border-color 160ms cubic-bezier(0.2, 0, 0, 1), color 160ms cubic-bezier(0.2, 0, 0, 1)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
@@ -987,24 +983,24 @@ function App() {
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                            <div style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: isSelected ? 'rgba(45,159,111,0.12)' : '#f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                              <Store style={{ width: 14, height: 14, color: isSelected ? '#1f8a3e' : '#6b7280' }} />
+                            <div style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: isSelected ? 'rgba(45,159,111,0.12)' : 'var(--surface-sunk)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                              <Store style={{ width: 14, height: 14, color: isSelected ? 'var(--accent)' : 'var(--text-subtle)' }} />
                             </div>
                             <div style={{ minWidth: 0 }}>
-                              <div style={{ fontSize: 13, fontWeight: 600, color: '#111827', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.name}</div>
-                              <div style={{ fontSize: 11, color: '#6b7280', marginTop: 1 }}>{m.district}, {m.region}</div>
+                              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.name}</div>
+                              <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 1 }}>{m.district}, {m.region}</div>
                             </div>
                           </div>
                           <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                            <div style={{ fontSize: 13, fontWeight: 300, color: price === 'N/A' ? '#9ca3af' : '#1a6b30' }} className="price-mono">{fmtPrice(price)}</div>
-                            {price !== 'N/A' && prices[0]?.unit && <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 1 }}>/{prices[0].unit}</div>}
+                            <div style={{ fontSize: 13, fontWeight: 300, color: price === 'N/A' ? 'var(--text-subtle)' : 'var(--accent)' }} className="price-mono">{fmtPrice(price)}</div>
+                            {price !== 'N/A' && prices[0]?.unit && <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 1 }}>/{prices[0].unit}</div>}
                           </div>
                         </div>
                       );
                     })
                 )}
                 {filteredMarkets.length > 0 && (
-                  <div style={{ textAlign: 'center', padding: '8px 0 4px', fontSize: 9, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Prices in {currency} per kg</div>
+                  <div style={{ textAlign: 'center', padding: '8px 0 4px', fontSize: 12, color: 'var(--text-subtle)' }}>Prices in {currency} per kg</div>
                 )}
               </div>
             </div>
@@ -1024,7 +1020,7 @@ function App() {
               <div className="mobile-more-handle">
                 <div className="mobile-more-handle-pill" />
               </div>
-              <div style={{ padding: '4px 20px 8px', fontSize: 11, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.07em', flexShrink: 0 }}>
+              <div style={{ padding: '4px 20px 8px', fontSize: 12, fontWeight: 600, color: 'var(--text-subtle)', flexShrink: 0 }}>
                 More
               </div>
               <div className="mobile-more-grid">
@@ -1032,7 +1028,7 @@ function App() {
                   { label: 'Payments',        tab: 'payments',      icon: CreditCard },
                   { label: 'Reports',         tab: 'reports',       icon: BarChart2  },
                   { label: 'Statements',      tab: 'statements',    icon: FileText   },
-                  ...(isTeam ? [{ label: 'Farmer Networks', tab: 'networks', icon: Network }] : []),
+                  ...(isTeam ? [{ label: 'Farmer networks', tab: 'networks', icon: Network }] : []),
                   ...(user?.role === 'admin' ? [{ label: 'Users', tab: 'users', icon: Users }] : []),
                   { label: 'Notifications',   tab: 'notifications', icon: Bell       },
                   { label: 'Company Settings',tab: 'company-settings', icon: Settings },
@@ -1045,7 +1041,7 @@ function App() {
                       setActiveTab(tab);
                     }}
                   >
-                    <Icon size={22} color="#1a6b30" />
+                    <Icon size={22} color="var(--accent)" />
                     <span className="mobile-more-item-label">{label}</span>
                   </button>
                 ))}
@@ -1091,7 +1087,7 @@ function App() {
                   setSelectedMarket(null);
                 }}
               >
-                <Leaf size={20} color={activeTab === 'commodities' ? '#1a6b30' : '#9CA3AF'} />
+                <Leaf size={20} color={activeTab === 'commodities' ? 'var(--accent)' : 'var(--text-subtle)'} />
                 <span className="mobile-tab-label">Commodities</span>
               </button>
               <button
@@ -1101,7 +1097,7 @@ function App() {
                   setSelectedMarket(null);
                 }}
               >
-                <Receipt size={20} color={activeTab === 'transactions' ? '#1a6b30' : '#9CA3AF'} />
+                <Receipt size={20} color={activeTab === 'transactions' ? 'var(--accent)' : 'var(--text-subtle)'} />
                 <span className="mobile-tab-label">Transactions</span>
               </button>
               <button
@@ -1111,7 +1107,7 @@ function App() {
                   setSelectedMarket(null);
                 }}
               >
-                <Users size={20} color={activeTab === 'users' ? '#1a6b30' : '#9CA3AF'} />
+                <Users size={20} color={activeTab === 'users' ? 'var(--accent)' : 'var(--text-subtle)'} />
                 <span className="mobile-tab-label">Users</span>
               </button>
               <button
@@ -1121,7 +1117,7 @@ function App() {
                   setSelectedMarket(null);
                 }}
               >
-                <MoreHorizontal size={20} color={moreSheetOpen ? '#1a6b30' : '#9CA3AF'} />
+                <MoreHorizontal size={20} color={moreSheetOpen ? 'var(--accent)' : 'var(--text-subtle)'} />
                 <span className="mobile-tab-label">More</span>
               </button>
             </nav>
@@ -1130,10 +1126,10 @@ function App() {
 
         {!isMobile && showMap && (
           <div style={{ position: 'absolute', top: 16, right: 16, zIndex: 400 }}>
-            <div style={{ backgroundColor: '#fff', borderRadius: 'var(--radius-lg)', border: '1px solid #f0f0f0', boxShadow: '0 8px 30px rgba(0,0,0,.12)', padding: '10px 8px', fontFamily: 'inherit', width: 148, overflow: 'hidden' }}>
+            <div style={{ backgroundColor: 'var(--surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--line-soft)', boxShadow: '0 8px 30px rgba(0,0,0,.12)', padding: '10px 8px', fontFamily: 'inherit', width: 148, overflow: 'hidden' }}>
               {/* Header */}
-              <div style={{ fontSize: 'var(--text-2xs)', fontWeight: 'var(--weight-bold)', color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '2px 8px 8px', borderBottom: '1px solid #f0f0f0', marginBottom: 4 }}>
-                Base Map
+              <div style={{ fontSize: 'var(--text-2xs)', fontWeight: 'var(--weight-bold)', color: 'var(--text-subtle)', padding: '2px 8px 8px', borderBottom: '1px solid var(--line-soft)', marginBottom: 4 }}>
+                Base map
               </div>
 
               {/* Layer rows */}
@@ -1143,25 +1139,25 @@ function App() {
                   <button
                     key={layer.id}
                     onClick={() => setBaseLayerType(layer.id)}
-                    style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '5px 8px', borderRadius: 'var(--radius-sm)', border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 'var(--text-xs)', fontWeight: active ? 'var(--weight-semibold)' : 'var(--weight-regular)', backgroundColor: active ? 'var(--green-100)' : 'transparent', color: active ? 'var(--green-900)' : '#374151', transition: 'background-color 0.1s ease', textAlign: 'left' }}
-                    onMouseEnter={e => { if (!active) e.currentTarget.style.backgroundColor = '#f9fafb'; }}
+                    style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '5px 8px', borderRadius: 'var(--radius-sm)', border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 'var(--text-xs)', fontWeight: active ? 'var(--weight-semibold)' : 'var(--weight-regular)', backgroundColor: active ? 'var(--green-100)' : 'transparent', color: active ? 'var(--green-900)' : 'var(--text-muted)', transition: 'background-color 0.1s ease', textAlign: 'left' }}
+                    onMouseEnter={e => { if (!active) e.currentTarget.style.backgroundColor = 'var(--bg)'; }}
                     onMouseLeave={e => { if (!active) e.currentTarget.style.backgroundColor = 'transparent'; }}
                   >
-                    <div style={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, border: active ? 'none' : '1.5px solid #d1d5db', backgroundColor: active ? 'var(--green-700)' : 'transparent', transition: 'all 0.1s ease' }} />
+                    <div style={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, border: active ? 'none' : '1.5px solid var(--line)', backgroundColor: active ? 'var(--green-700)' : 'transparent', transition: 'background-color 160ms cubic-bezier(0.2, 0, 0, 1), border-color 160ms cubic-bezier(0.2, 0, 0, 1), color 160ms cubic-bezier(0.2, 0, 0, 1)' }} />
                     {layer.label}
                   </button>
                 );
               })}
 
               {/* Separator + Show markers toggle */}
-              <div style={{ borderTop: '1px solid #f0f0f0', marginTop: 4, paddingTop: 4 }}>
+              <div style={{ borderTop: '1px solid var(--line-soft)', marginTop: 4, paddingTop: 4 }}>
                 <button
                   onClick={() => setShowMarkets(v => !v)}
-                  style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '5px 8px', borderRadius: 'var(--radius-sm)', border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 'var(--text-xs)', fontWeight: 'var(--weight-regular)', backgroundColor: 'transparent', color: '#374151', textAlign: 'left' }}
-                  onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#f9fafb'; }}
+                  style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '5px 8px', borderRadius: 'var(--radius-sm)', border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 'var(--text-xs)', fontWeight: 'var(--weight-regular)', backgroundColor: 'transparent', color: 'var(--text-muted)', textAlign: 'left' }}
+                  onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'var(--bg)'; }}
                   onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent'; }}
                 >
-                  <div style={{ width: 12, height: 12, borderRadius: 3, flexShrink: 0, border: showMarkets ? 'none' : '1.5px solid #d1d5db', backgroundColor: showMarkets ? 'var(--green-700)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.1s ease' }}>
+                  <div style={{ width: 12, height: 12, borderRadius: 3, flexShrink: 0, border: showMarkets ? 'none' : '1.5px solid var(--line)', backgroundColor: showMarkets ? 'var(--green-700)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'background-color 160ms cubic-bezier(0.2, 0, 0, 1), border-color 160ms cubic-bezier(0.2, 0, 0, 1), color 160ms cubic-bezier(0.2, 0, 0, 1)' }}>
                     {showMarkets && (
                       <svg width="8" height="8" viewBox="0 0 8 8" fill="none">
                         <path d="M1 4l2 2 4-4" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -1187,23 +1183,23 @@ function App() {
           />
         )}
 
-        {showMap && <div style={{ position: 'absolute', bottom: isMobile ? 80 : 16, right: 16, zIndex: 400, backgroundColor: '#fff', borderRadius: 10, border: '1px solid #e5e7eb', padding: '10px 14px', boxShadow: '0 2px 8px rgba(0,0,0,.08)', fontSize: 11 }}>
-          <div style={{ fontWeight: 700, color: '#374151', marginBottom: 6, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.03em' }}>Price Level</div>
+        {showMap && <div style={{ position: 'absolute', bottom: isMobile ? 80 : 16, right: 16, zIndex: 400, backgroundColor: 'var(--surface)', borderRadius: 10, border: '1px solid var(--line)', padding: '10px 14px', boxShadow: 'var(--shadow-sm)', fontSize: 12 }}>
+          <div style={{ fontWeight: 600, color: 'var(--text)', marginBottom: 8, fontSize: 12 }}>Price at this market</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-            <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#1f8a3e' }}></div>
-            <span style={{ color: '#4b5563' }}>Low price (best deal)</span>
+            <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: 'var(--accent)' }}></div>
+            <span style={{ color: 'var(--text-muted)' }}>Lowest third, best for buyers</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-            <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#d97706' }}></div>
-            <span style={{ color: '#4b5563' }}>Medium price</span>
+            <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: 'var(--text-muted)' }}></div>
+            <span style={{ color: 'var(--text-muted)' }}>Middle of the range</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#dc2626' }}></div>
-            <span style={{ color: '#4b5563' }}>High price</span>
+            <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: 'var(--danger)' }}></div>
+            <span style={{ color: 'var(--text-muted)' }}>Highest third</span>
           </div>
           {userLocation && (
             <div className="legend-item" style={{ marginTop: 4 }}>
-              <div className="legend-dot" style={{ background: '#3b82f6' }}></div>
+              <div className="legend-dot" style={{ background: 'var(--notice)' }}></div>
               <span>Your location</span>
             </div>
           )}

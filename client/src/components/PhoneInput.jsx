@@ -9,6 +9,7 @@ import { splitE164 } from '../lib/phone.js';
 // touching call sites, and swapping the badge for a real Select later
 // won't need any consumer changes.
 export default function PhoneInput({
+  id,
   value,
   onChange,
   cc = '+256',
@@ -29,42 +30,12 @@ export default function PhoneInput({
   };
 
   const isSm = size === 'sm';
-  const inputPadding = isSm ? '8px 10px' : '9px 12px';
-  const inputFont = isSm ? 12 : 14;
-  const badgeFont = isSm ? 11 : 13;
-  const radius = isSm ? 6 : 8;
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'stretch',
-        border: `1px solid ${hasError ? '#dc2626' : '#e5e7eb'}`,
-        borderRadius: radius,
-        background: '#fff',
-        overflow: 'hidden',
-        transition: 'border-color 0.15s',
-        boxSizing: 'border-box',
-      }}
-    >
-      <span
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          padding: isSm ? '0 8px' : '0 12px',
-          background: '#f9fafb',
-          color: '#374151',
-          fontFamily: 'var(--font-mono, inherit)',
-          fontSize: badgeFont,
-          fontWeight: 600,
-          letterSpacing: '0.01em',
-          borderRight: '1px solid #e5e7eb',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        {cc}
-      </span>
+    <div className={`phone-input${isSm ? ' is-sm' : ''}${hasError ? ' has-error' : ''}${disabled ? ' is-disabled' : ''}`}>
+      <span className="phone-input-cc" aria-hidden="true">{cc}</span>
       <input
+        id={id}
         type="tel"
         inputMode="numeric"
         value={local}
@@ -72,19 +43,10 @@ export default function PhoneInput({
         placeholder={placeholder}
         autoComplete={autoComplete}
         disabled={disabled}
+        aria-invalid={hasError || undefined}
+        aria-label={id ? undefined : `Phone number after ${cc}`}
         onFocus={onFocus}
         onBlur={onBlur}
-        style={{
-          flex: 1,
-          minWidth: 0,
-          border: 'none',
-          outline: 'none',
-          padding: inputPadding,
-          fontSize: inputFont,
-          fontFamily: 'inherit',
-          color: '#111827',
-          background: 'transparent',
-        }}
       />
     </div>
   );

@@ -72,23 +72,23 @@ export default function Popup({ map, market, prices, onClose, allMarkets, isMobi
   ];
 
   const s = {
-    card: { backgroundColor: '#fff', borderRadius: 'var(--radius-lg)', padding: 20, boxShadow: '0 8px 30px rgba(0,0,0,.12)', border: '1px solid #f0f0f0', width: 336, height: 480, display: 'flex', flexDirection: 'column', fontFamily: 'inherit', overflow: 'hidden' },
+    card: { backgroundColor: 'var(--surface)', borderRadius: 'var(--radius-lg)', padding: 20, boxShadow: '0 8px 30px rgba(0,0,0,.12)', border: '1px solid var(--line-soft)', width: 336, height: 480, display: 'flex', flexDirection: 'column', fontFamily: 'inherit', overflow: 'hidden' },
     header: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 12, flexShrink: 0 },
-    icon: { width: 28, height: 28, borderRadius: 'var(--radius-md)', backgroundColor: '#f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-    title: { fontSize: 14, fontWeight: 700, color: '#111827', marginLeft: 8 },
-    close: { width: 24, height: 24, borderRadius: 'var(--radius-sm)', border: '1px solid #e5e7eb', backgroundColor: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', fontSize: 16, color: '#9ca3af', lineHeight: 1 },
-    meta: { display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 12px', marginBottom: 14, fontSize: 11, flexShrink: 0 },
-    metaLabel: { color: '#9ca3af' },
-    metaValue: { color: '#111827', fontWeight: 500, textTransform: 'capitalize' },
-    tabRow: { display: 'flex', gap: 4, marginBottom: 0, paddingBottom: 12, overflowX: 'auto', scrollbarWidth: 'none', msOverflowStyle: 'none', flexShrink: 0, borderBottom: '1px solid #f0f0f0' },
-    tab: (active) => ({ display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 'var(--radius-sm)', border: 'none', fontSize: 11, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit', backgroundColor: active ? '#111827' : '#f3f4f6', color: active ? '#fff' : '#6b7280', transition: 'all 0.15s ease', whiteSpace: 'nowrap' }),
-    commodityCard: { padding: '10px 12px', backgroundColor: '#fafafa', borderRadius: 'var(--radius-md)', border: '1px solid #f0f0f0', marginBottom: 8 },
-    commodityName: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: '#111827', marginBottom: 6 },
-    priceRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 10, paddingTop: 6, borderTop: '1px dashed #e5e7eb' },
-    priceLabel: { color: '#9ca3af', marginRight: 3 },
-    priceRetail: { color: '#111827', fontWeight: 500, fontFamily: 'var(--font-mono)', fontSize: 11 },
-    priceWholesale: { color: '#1d4ed8', fontWeight: 500, fontFamily: 'var(--font-mono)', fontSize: 11 },
-    priceAvg: { color: '#15803d', fontWeight: 500, fontFamily: 'var(--font-mono)', fontSize: 11 },
+    icon: { width: 28, height: 28, borderRadius: 'var(--radius-md)', backgroundColor: 'var(--surface-sunk)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+    title: { fontSize: 14, fontWeight: 600, color: 'var(--text)', marginLeft: 8 },
+    close: { width: 24, height: 24, borderRadius: 'var(--radius-sm)', border: '1px solid var(--line)', backgroundColor: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', fontSize: 16, color: 'var(--text-subtle)', lineHeight: 1 },
+    meta: { display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 12px', marginBottom: 14, fontSize: 12, flexShrink: 0 },
+    metaLabel: { color: 'var(--text-subtle)' },
+    metaValue: { color: 'var(--text)', fontWeight: 400, textTransform: 'capitalize' },
+    tabRow: { display: 'flex', gap: 4, marginBottom: 0, paddingBottom: 12, overflowX: 'auto', scrollbarWidth: 'none', msOverflowStyle: 'none', flexShrink: 0, borderBottom: '1px solid var(--line-soft)' },
+    tab: (active) => ({ display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 'var(--radius-sm)', border: 'none', fontSize: 12, fontWeight: 400, cursor: 'pointer', fontFamily: 'inherit', backgroundColor: active ? 'var(--text)' : 'var(--surface-sunk)', color: active ? 'var(--surface)' : 'var(--text-subtle)', transition: 'background-color 160ms cubic-bezier(0.2, 0, 0, 1), border-color 160ms cubic-bezier(0.2, 0, 0, 1), color 160ms cubic-bezier(0.2, 0, 0, 1)', whiteSpace: 'nowrap' }),
+    commodityCard: { padding: '10px 12px', backgroundColor: 'var(--bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--line-soft)', marginBottom: 8 },
+    commodityName: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: 'var(--text)', marginBottom: 6 },
+    priceRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, paddingTop: 6, borderTop: '1px dashed var(--line)' },
+    priceLabel: { color: 'var(--text-subtle)', marginRight: 3 },
+    priceRetail: { color: 'var(--text)', fontWeight: 400, fontFamily: 'var(--font-mono)', fontSize: 12 },
+    priceWholesale: { color: 'var(--notice)', fontWeight: 400, fontFamily: 'var(--font-mono)', fontSize: 12 },
+    priceAvg: { color: 'var(--accent)', fontWeight: 400, fontFamily: 'var(--font-mono)', fontSize: 12 },
       // pastel green ↑
   };
 
@@ -97,13 +97,13 @@ export default function Popup({ map, market, prices, onClose, allMarkets, isMobi
       {/* Header */}
       <div style={s.header}>
         <div style={{ display: 'flex', alignItems: 'center' }}>
-          <div style={s.icon}><Store style={{ width: 13, height: 13, color: '#6b7280' }} /></div>
+          <div style={s.icon}><Store style={{ width: 13, height: 13, color: 'var(--text-subtle)' }} /></div>
           <span style={s.title}>{market.name}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button 
             onClick={() => setCurrency(currency === 'UGX' ? 'USD' : 'UGX')}
-            style={{ padding: '2px 6px', fontSize: 10, fontWeight: 600, border: '1px solid #e5e7eb', borderRadius: 'var(--radius-sm)', backgroundColor: '#fff', color: '#4b5563', cursor: 'pointer' }}
+            style={{ padding: '2px 6px', fontSize: 12, fontWeight: 600, border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)', backgroundColor: 'var(--surface)', color: 'var(--text-muted)', cursor: 'pointer' }}
           >
             {currency}
           </button>
@@ -138,7 +138,7 @@ export default function Popup({ map, market, prices, onClose, allMarkets, isMobi
         {activeTab === 'prices' && (
           <div>
             {loadingPrices ? (
-              <div style={{ textAlign: 'center', padding: 24, color: '#9ca3af', fontSize: 12 }}>Loading…</div>
+              <div style={{ textAlign: 'center', padding: 24, color: 'var(--text-subtle)', fontSize: 12 }}>Loading…</div>
             ) : (
               allCommodities.map(c => {
                 const priceData = getPrice(c.key);
@@ -165,8 +165,8 @@ export default function Popup({ map, market, prices, onClose, allMarkets, isMobi
         {/* Info tab */}
         {activeTab === 'info' && (
           <div>
-            <h4 style={{ fontSize: 11, fontWeight: 600, color: '#374151', marginBottom: 8 }}>Market Information</h4>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 16px', fontSize: 11 }}>
+            <h4 style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 8 }}>Market Information</h4>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 16px', fontSize: 12 }}>
               {[
                 ['Type', market.marketType || 'N/A'],
                 ['District', market.district],
@@ -174,18 +174,18 @@ export default function Popup({ map, market, prices, onClose, allMarkets, isMobi
                 ['Open Days', `${market.operatingDays?.length || 0} days/week`],
               ].map(([label, val]) => (
                 <div key={label} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#9ca3af' }}>{label}</span>
-                  <span style={{ color: '#111827', fontWeight: 500, fontFamily: 'var(--font-mono)' }}>{val}</span>
+                  <span style={{ color: 'var(--text-subtle)' }}>{label}</span>
+                  <span style={{ color: 'var(--text)', fontWeight: 400, fontFamily: 'var(--font-mono)' }}>{val}</span>
                 </div>
               ))}
             </div>
 
             {market.operatingDays?.length > 0 && (
               <div style={{ marginTop: 12 }}>
-                <h4 style={{ fontSize: 11, fontWeight: 600, color: '#374151', marginBottom: 6 }}>Operating Days</h4>
+                <h4 style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>Operating Days</h4>
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                   {market.operatingDays.map(day => (
-                    <span key={day} style={{ padding: '3px 8px', fontSize: 10, fontWeight: 500, borderRadius: 'var(--radius-sm)', backgroundColor: '#f3f4f6', color: '#374151' }}>{day.slice(0, 3)}</span>
+                    <span key={day} style={{ padding: '3px 8px', fontSize: 12, fontWeight: 400, borderRadius: 'var(--radius-sm)', backgroundColor: 'var(--surface-sunk)', color: 'var(--text-muted)' }}>{day.slice(0, 3)}</span>
                   ))}
                 </div>
               </div>
@@ -193,19 +193,17 @@ export default function Popup({ map, market, prices, onClose, allMarkets, isMobi
 
             {market.specialties?.length > 0 && (
               <div style={{ marginTop: 12 }}>
-                <h4 style={{ fontSize: 11, fontWeight: 600, color: '#374151', marginBottom: 6 }}>Specialties</h4>
-                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                  {market.specialties.map(sp => (
-                    <span key={sp} style={{ padding: '3px 8px', fontSize: 10, fontWeight: 500, borderRadius: 'var(--radius-sm)', backgroundColor: '#e6f2ea', color: '#1a6b30' }}>{sp}</span>
-                  ))}
-                </div>
+                <h4 style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>Known for</h4>
+                <p style={{ margin: 0, fontSize: 14, color: 'var(--text)', lineHeight: 1.5, textTransform: 'capitalize' }}>
+                  {market.specialties.join(', ')}
+                </p>
               </div>
             )}
 
             {market.description && (
               <div style={{ marginTop: 12 }}>
-                <h4 style={{ fontSize: 11, fontWeight: 600, color: '#374151', marginBottom: 6 }}>Description</h4>
-                <p style={{ fontSize: 12, color: '#4b5563', lineHeight: 1.5 }}>{market.description}</p>
+                <h4 style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>Description</h4>
+                <p style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>{market.description}</p>
               </div>
             )}
           </div>
@@ -217,7 +215,7 @@ export default function Popup({ map, market, prices, onClose, allMarkets, isMobi
         {/* Trends tab */}
         {activeTab === 'trends' && (
           <div>
-            <h4 style={{ fontSize: 11, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 8 }}>
+            <h4 style={{ fontSize: 12, color: 'var(--text-subtle)', marginBottom: 8 }}>
               Price Trends (30 Days)
             </h4>
             <PriceChart prices={marketPrices} isMobile={isMobile} currency={currency} />
@@ -227,7 +225,7 @@ export default function Popup({ map, market, prices, onClose, allMarkets, isMobi
 
       {['prices', 'trends'].includes(activeTab) && (
         <div style={{ textAlign: 'center', marginTop: 12, flexShrink: 0 }}>
-          <span style={{ fontSize: 9, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Prices are in {currency} per KG</span>
+          <span style={{ fontSize: 12, color: 'var(--text-subtle)' }}>Prices are in {currency} per KG</span>
         </div>
       )}
     </>

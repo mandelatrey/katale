@@ -20,7 +20,7 @@ export default function Frequency({ frequency, setFrequency, goBack, navigate, p
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 8, flexShrink: 0 }}>
           <BackButton onBack={goBack} />
           <div>
-            <h1 style={{ fontSize: 26, fontWeight: 700, color: C.text, margin: '0 0 4px' }}>
+            <h1 style={{ fontSize: 28, fontWeight: 600, color: C.text, margin: '0 0 4px' }}>
               How often?
             </h1>
             <p style={{ fontSize: 13, color: C.grey, margin: 0 }}>
@@ -42,9 +42,9 @@ export default function Frequency({ frequency, setFrequency, goBack, navigate, p
                   alignItems: 'center',
                   gap: 14,
                   padding: '16px 18px',
-                  border: `1.5px solid ${sel ? C.green : '#eae7e0'}`,
+                  border: `1.5px solid ${sel ? C.green : 'var(--line)'}`,
                   borderRadius: 16,
-                  background: sel ? C.greenLight : '#fff',
+                  background: sel ? C.greenLight : 'var(--surface)',
                   cursor: 'pointer',
                   textAlign: 'left',
                   touchAction: 'manipulation',
@@ -58,8 +58,8 @@ export default function Frequency({ frequency, setFrequency, goBack, navigate, p
                 <div style={{
                   width: 22, height: 22,
                   borderRadius: '50%',
-                  border: `2px solid ${sel ? C.green : '#d4d0c8'}`,
-                  background: sel ? C.green : '#fff',
+                  border: `2px solid ${sel ? C.green : 'var(--line)'}`,
+                  background: sel ? C.green : 'var(--surface)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   flexShrink: 0,
                   transition: 'border-color 0.15s, background 0.15s',
@@ -71,7 +71,7 @@ export default function Frequency({ frequency, setFrequency, goBack, navigate, p
                   )}
                 </div>
                 <div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: C.text, marginBottom: 2 }}>
+                  <div style={{ fontSize: 16, fontWeight: 600, color: C.text, marginBottom: 2 }}>
                     {opt.label}
                   </div>
                   <div style={{ fontSize: 13, color: C.grey }}>
@@ -86,7 +86,7 @@ export default function Frequency({ frequency, setFrequency, goBack, navigate, p
         {/* Time of day */}
         <div style={{
           marginTop: 16,
-          border: '1.5px solid #eae7e0',
+          border: '1.5px solid var(--line)',
           borderRadius: 16,
           padding: '14px 16px',
           display: 'flex',
@@ -95,10 +95,10 @@ export default function Frequency({ frequency, setFrequency, goBack, navigate, p
           gap: 12,
         }}>
           <div>
-            <div style={{ fontSize: 10, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-subtle)', marginBottom: 4 }}>
               Time of day
             </div>
-            <div style={{ fontSize: 24, fontWeight: 700, color: C.text, fontFamily: "'IBM Plex Mono', monospace" }}>
+            <div style={{ fontSize: 22, fontWeight: 600, color: C.text, fontFamily: "'IBM Plex Mono', monospace" }}>
               {timeLabel}
             </div>
           </div>
@@ -112,8 +112,8 @@ export default function Frequency({ frequency, setFrequency, goBack, navigate, p
                   style={{
                     padding: '8px 16px',
                     borderRadius: 10,
-                    border: `1.5px solid ${active ? C.green : '#eae7e0'}`,
-                    background: active ? C.greenLight : '#fff',
+                    border: `1.5px solid ${active ? C.green : 'var(--line)'}`,
+                    background: active ? C.greenLight : 'var(--surface)',
                     color: active ? C.greenMid : C.grey,
                     fontSize: 13,
                     fontWeight: active ? 600 : 400,

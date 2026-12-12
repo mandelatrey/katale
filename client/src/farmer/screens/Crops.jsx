@@ -19,7 +19,7 @@ export default function Crops({ selectedCrops, setSelectedCrops, goBack, navigat
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 8, flexShrink: 0 }}>
           <BackButton onBack={goBack} />
           <div>
-            <h1 style={{ fontSize: 26, fontWeight: 700, color: C.text, margin: '0 0 4px', lineHeight: 1.2 }}>
+            <h1 style={{ fontSize: 28, fontWeight: 600, color: C.text, margin: '0 0 4px', lineHeight: 1.2 }}>
               Which crops<br />do you grow?
             </h1>
             <p style={{ fontSize: 13, color: C.grey, margin: 0 }}>Tap as many as you like</p>
@@ -45,9 +45,9 @@ export default function Crops({ selectedCrops, setSelectedCrops, goBack, navigat
                 onClick={() => toggle(crop.id)}
                 style={{
                   padding: '14px 14px 16px',
-                  border: `1.5px solid ${sel ? C.green : '#e9e6e0'}`,
+                  border: `1.5px solid ${sel ? C.green : 'var(--line)'}`,
                   borderRadius: 16,
-                  background: sel ? C.greenLight : '#fff',
+                  background: sel ? C.greenLight : 'var(--surface)',
                   cursor: 'pointer',
                   textAlign: 'left',
                   display: 'flex',
@@ -64,16 +64,16 @@ export default function Crops({ selectedCrops, setSelectedCrops, goBack, navigat
                 <div style={{
                   width: 36, height: 36,
                   borderRadius: 10,
-                  background: sel ? 'rgba(31,138,62,0.12)' : '#f3f4f6',
+                  background: sel ? 'rgba(31,138,62,0.12)' : 'var(--surface-sunk)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 12, fontWeight: 700,
-                  color: sel ? C.greenMid : '#6b7280',
+                  fontSize: 12, fontWeight: 600,
+                  color: sel ? C.greenMid : 'var(--text-subtle)',
                 }}>
                   {crop.abbr}
                 </div>
 
                 <span style={{
-                  fontSize: 15, fontWeight: 600,
+                  fontSize: 14, fontWeight: 600,
                   color: sel ? C.text : C.text,
                 }}>
                   {crop.label}
@@ -89,7 +89,7 @@ export default function Crops({ selectedCrops, setSelectedCrops, goBack, navigat
         </div>
 
         <PrimaryButton onClick={() => navigate(postSetup ? 7 : 4)} disabled={!canContinue} style={{ flexShrink: 0 }}>
-          {canContinue ? `Continue · ${count}` : 'Select at least one crop'}
+          {canContinue ? `Continue with ${count} crop${count === 1 ? '' : 's'}` : 'Select at least one crop'}
         </PrimaryButton>
       </div>
     </Screen>

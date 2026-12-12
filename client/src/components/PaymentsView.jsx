@@ -148,7 +148,7 @@ export default function PaymentsView({ currency = 'UGX', isMobile = false }) {
           {p._priority && <PriorityCell level={p._priority} />}
           <IconText icon={Icon && <Icon size={13} />} muted>{p.provider || m?.label}</IconText>
         </>}
-        footer={`${p.paymentId} · ${fmtDate(p.date)}${p.reference ? ` · ${p.reference}` : ''}`}
+        footer={`${p.paymentId}, ${fmtDate(p.date)}${p.reference ? `, ref ${p.reference}` : ''}`}
       />
     );
   };
@@ -172,7 +172,7 @@ export default function PaymentsView({ currency = 'UGX', isMobile = false }) {
         </DropdownMenuRadioGroup>
         {activeFilterCount > 0 && (<>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => { setMethodFilter('all'); setStatusFilter('all'); }} className="justify-center font-semibold text-[#1a6b30]">Clear filters</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => { setMethodFilter('all'); setStatusFilter('all'); }} className="justify-center font-semibold text-[var(--accent)]">Clear filters</DropdownMenuItem>
         </>)}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -186,33 +186,33 @@ export default function PaymentsView({ currency = 'UGX', isMobile = false }) {
 
       {!loading && !bannerDismissed && pending.length > 0 && (
         <div role="status" className="payment-alert">
-          <span>{pending.length} pending payment{pending.length === 1 ? '' : 's'} totalling {fmtAmount(totalPending)}. Sort by priority to see which to chase first.</span>
-          <button onClick={() => setBannerDismissed(true)} aria-label="Dismiss" className="payment-alert-dismiss">&times;</button>
+          <span>{pending.length} payment{pending.length === 1 ? ' is' : 's are'} still pending, worth <span className="figure">{fmtAmount(totalPending)}</span>. Sort by priority to see which to chase first.</span>
+          <button onClick={() => setBannerDismissed(true)} aria-label="Dismiss this notice" className="payment-alert-dismiss">&times;</button>
         </div>
       )}
 
-      <StatGrid>
-        <StatCard label={<Tooltip text="The total money received from completed payments"><span>Total collected</span></Tooltip>}
+      <StatGrid hasLead>
+        <StatCard lead label={<Tooltip text="Money owed that has not been received yet"><span>Still to collect</span></Tooltip>}
+          icon={<Clock size={15} />} value={toCur(stats?.totalPending || 0)} prefix={curLabel}
+          note={`${pending.length} payment${pending.length === 1 ? '' : 's'} pending`} invert loading={loading} />
+        <StatCard label={<Tooltip text="Money received from completed payments"><span>Collected</span></Tooltip>}
           icon={<Wallet size={15} />} value={toCur(stats?.totalCollected || 0)} prefix={curLabel}
           delta={collectedTrend.delta} series={collectedTrend.series.map(toCur)} note="Completed payments" loading={loading} />
-        <StatCard label={<Tooltip text="Money owed but not yet received"><span>Pending amount</span></Tooltip>}
-          icon={<Clock size={15} />} value={toCur(stats?.totalPending || 0)} prefix={curLabel}
-          note="Awaiting payment" invert loading={loading} />
-        <StatCard label={<Tooltip text="The share of all payments made through mobile money services like MTN MoMo or Airtel Money"><span>Mobile money</span></Tooltip>}
+        <StatCard label={<Tooltip text="The share of payments made through MTN MoMo or Airtel Money"><span>Paid by mobile money</span></Tooltip>}
           icon={<Smartphone size={15} />} value={mobileMoneyPct} suffix="%" note="Of all payments" loading={loading} />
-        <StatCard label={<Tooltip text="Out of all payments attempted, how many went through successfully"><span>Success rate</span></Tooltip>}
-          icon={<CircleCheck size={15} />} value={successRate} suffix="%" note="Completed / total" loading={loading} />
+        <StatCard label={<Tooltip text="Of all payments attempted, the share that went through"><span>Completed</span></Tooltip>}
+          icon={<CircleCheck size={15} />} value={successRate} suffix="%" note="Of payments attempted" loading={loading} />
       </StatGrid>
 
       {error && (
-        <div style={{ backgroundColor: '#fef2f2', color: '#dc2626', padding: 12, borderRadius: 8, fontSize: 12, border: '1px solid #fee2e2' }}>{error}</div>
+        <div style={{ backgroundColor: 'var(--danger-tint)', color: 'var(--danger)', padding: 12, borderRadius: 8, fontSize: 12, border: '1px solid var(--danger-tint)' }}>{error}</div>
       )}
 
       <ListPanel
         title="Payment records"
         icon={<CreditCard size={16} />}
         actions={<>
-          <PanelSearch value={query} onChange={setQuery} placeholder="Search name, ID or reference" />
+          <PanelSearch value={query} onChange={setQuery} placeholder="Search name, ID, reference" />
           {filterMenu}
         </>}
         footer={!loading && `Showing ${filtered.length} of ${payments.length} payments`}

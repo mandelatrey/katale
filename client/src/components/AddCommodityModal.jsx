@@ -26,29 +26,29 @@ export default function AddCommodityModal({ onClose, onSave }) {
   };
 
   const inputStyle = {
-    width: '100%', padding: '8px 10px', border: '1px solid #e5e7eb',
-    borderRadius: 6, fontSize: 11, fontFamily: 'inherit', outline: 'none',
-    color: '#111827', background: '#fff', boxSizing: 'border-box',
+    width: '100%', minHeight: 40, padding: '8px 10px', border: '1px solid var(--line-field)',
+    borderRadius: 6, fontSize: 14, fontFamily: 'inherit',
+    color: 'var(--text)', background: 'var(--surface)', boxSizing: 'border-box',
   };
 
   return (
     <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent
         className="sm:max-w-[400px] p-0 gap-0 overflow-hidden"
-        style={{ background: '#f4faf5' }}
+        style={{ background: 'var(--green-50)' }}
       >
-        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid #e0ecdf' }}>
-          <DialogTitle style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.015em', color: '#0d3b1a' }}>
+        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid var(--line-soft)' }}>
+          <DialogTitle style={{ fontSize: 16, fontWeight: 600, letterSpacing: '-0.015em', color: 'var(--ink)' }}>
             Add Commodity
           </DialogTitle>
-          <DialogDescription style={{ fontSize: 11, color: '#4b6b53', marginTop: 2 }}>
+          <DialogDescription style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
             Add a new commodity to the platform
           </DialogDescription>
         </div>
 
         <form onSubmit={handleSubmit} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>
-            <label style={{ fontSize: 11, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Commodity Name</label>
+            <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Commodity Name</label>
             <input
               style={inputStyle}
               autoFocus
@@ -57,13 +57,13 @@ export default function AddCommodityModal({ onClose, onSave }) {
               value={label}
               onChange={(e) => setLabel(e.target.value)}
             />
-            <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 4 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 4 }}>
               A stable identifier (e.g. <span style={{ fontFamily: 'var(--font-mono)' }}>cocoa</span>) will be generated automatically.
             </div>
           </div>
 
           {error && (
-            <div style={{ fontSize: 11, color: '#dc2626', padding: '8px 10px', background: '#fee2e2', borderRadius: 6 }}>
+            <div style={{ fontSize: 12, color: 'var(--danger)', padding: '8px 10px', background: 'var(--danger-tint)', borderRadius: 6 }}>
               {error}
             </div>
           )}
@@ -72,16 +72,16 @@ export default function AddCommodityModal({ onClose, onSave }) {
             <button
               type="button"
               onClick={onClose}
-              style={{ padding: '8px 16px', border: '1px solid #e5e7eb', borderRadius: 6, background: '#fff', fontSize: 12, fontWeight: 500, cursor: 'pointer', color: '#374151', fontFamily: 'inherit' }}
+              style={{ padding: '8px 16px', border: '1px solid var(--line)', borderRadius: 6, background: 'var(--surface)', fontSize: 12, fontWeight: 400, cursor: 'pointer', color: 'var(--text-muted)', fontFamily: 'inherit' }}
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: saving ? '#9ca3af' : '#1f8a3e', color: '#fff', fontSize: 12, fontWeight: 600, cursor: saving ? 'default' : 'pointer', fontFamily: 'inherit' }}
+              style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: saving ? 'var(--text-subtle)' : 'var(--accent)', color: 'var(--text-on-accent)', fontSize: 12, fontWeight: 600, cursor: saving ? 'default' : 'pointer', fontFamily: 'inherit' }}
             >
-              {saving ? 'Adding…' : 'Add Commodity'}
+              {saving ? 'Adding…' : 'Add commodity'}
             </button>
           </div>
         </form>

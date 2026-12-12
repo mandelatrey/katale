@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ROUTES } from '../routes';
-import { Factory, CreditCard, Receipt, FileText, Settings, Bell, LogOut, ChevronDown, ChevronRight, Network } from './Icons';
+import { Factory, CreditCard, Receipt, FileText, Bell, LogOut, ChevronDown, ChevronRight, Network } from './Icons';
 import * as paymentsApi from '../api/payments.js';
 import IonIcon from './IonIcon';
 import {
@@ -32,7 +32,7 @@ const NAV_ITEMS = [
 
 // Team-only pages (admins and staff).
 const TEAM_NAV_ITEMS = [
-  { label: 'Farmer Networks', icon: Network,     route: ROUTES.NETWORKS },
+  { label: 'Farmer networks', icon: Network,     route: ROUTES.NETWORKS },
 ];
 
 const ADMIN_NAV_ITEMS = [
@@ -67,37 +67,29 @@ export default function NavigationSidebar({ onNavigate, user, onLogout, onOpenAc
             <img
               src="/assets/agribridge-logo-white.svg"
               alt="Agribridge"
-              style={{ height: 30, width: 'auto', marginRight: 'auto', filter: 'brightness(0) saturate(100%) opacity(0.75)' }}
+              width="128"
+              height="30"
+              style={{ height: 30, width: 'auto', marginRight: 'auto', filter: 'brightness(0)' }}
             />
             <button
               onClick={toggleSidebar}
               title="Collapse sidebar"
-              style={{
-                background: 'none', border: 'none', cursor: 'pointer',
-                color: 'rgba(20,30,20,0.35)', padding: 4, borderRadius: 6,
-                display: 'flex', alignItems: 'center', transition: 'color 0.15s',
-              }}
-              onMouseEnter={e => e.currentTarget.style.color = 'rgba(20,30,20,0.75)'}
-              onMouseLeave={e => e.currentTarget.style.color = 'rgba(20,30,20,0.35)'}
+              aria-label="Collapse sidebar"
+              className="nav-icon-btn"
             >
-              <ChevronDown style={{ width: 13, height: 13, transform: 'rotate(90deg)' }} />
+              <ChevronDown style={{ width: 16, height: 16, transform: 'rotate(90deg)' }} />
             </button>
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '20px 0 12px', gap: 12 }}>
-            <img src="/assets/agribridge-icon.svg" alt="Agribridge" style={{ width: 32, height: 32 }} />
+            <img src="/assets/agribridge-icon.svg" alt="Agribridge" width="32" height="32" />
             <button
               onClick={toggleSidebar}
               title="Expand sidebar"
-              style={{
-                background: 'none', border: 'none', cursor: 'pointer',
-                color: 'rgba(20,30,20,0.35)', padding: 4, borderRadius: 6,
-                display: 'flex', alignItems: 'center', transition: 'color 0.15s',
-              }}
-              onMouseEnter={e => e.currentTarget.style.color = 'rgba(20,30,20,0.75)'}
-              onMouseLeave={e => e.currentTarget.style.color = 'rgba(20,30,20,0.35)'}
+              aria-label="Expand sidebar"
+              className="nav-icon-btn"
             >
-              <ChevronRight style={{ width: 13, height: 13 }} />
+              <ChevronRight style={{ width: 16, height: 16 }} />
             </button>
           </div>
         )}
@@ -157,12 +149,6 @@ export default function NavigationSidebar({ onNavigate, user, onLogout, onOpenAc
               </SidebarMenuButton>
             </SidebarMenuItem>
           ))}
-          <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Settings" disabled style={{ opacity: 0.45, cursor: 'default' }}>
-              <Settings className="h-4 w-4" />
-              <span>Settings</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
         </SidebarMenu>
 
         <button
@@ -182,25 +168,25 @@ export default function NavigationSidebar({ onNavigate, user, onLogout, onOpenAc
         >
           <div style={{
             width: 28, height: 28, borderRadius: 8,
-            background: '#1f8a3e', flexShrink: 0,
+            background: 'var(--accent)', flexShrink: 0,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            color: '#fff', fontSize: 11, fontWeight: 600,
+            color: 'var(--text-on-accent)', fontSize: 12, fontWeight: 600,
           }}>
             {user?.name?.charAt(0)?.toUpperCase() ?? 'A'}
           </div>
           {open && (
             <>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 12, fontWeight: 600, color: '#0c2211', lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink)', lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {user?.name ?? 'Admin'}
                 </div>
-                <div style={{ fontSize: 10, color: 'rgba(20,30,20,0.5)', lineHeight: 1.3, textTransform: 'capitalize' }}>
+                <div style={{ fontSize: 12, color: 'var(--text-subtle)', lineHeight: 1.3, textTransform: 'capitalize' }}>
                   {user?.role ?? 'admin'}
                 </div>
               </div>
               <LogOut
                 className="h-4 w-4"
-                style={{ color: 'rgba(20,30,20,0.35)', flexShrink: 0 }}
+                style={{ color: 'var(--text-subtle)', flexShrink: 0 }}
                 onClick={e => { e.stopPropagation(); onLogout(); }}
                 title="Log out"
               />

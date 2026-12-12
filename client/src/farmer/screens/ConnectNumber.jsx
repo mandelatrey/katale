@@ -19,7 +19,7 @@ export default function ConnectNumber({ phone, setPhone, navigate }) {
         </div>
 
         <div style={{ marginBottom: 32 }}>
-          <h1 style={{ fontSize: 28, fontWeight: 700, color: C.text, lineHeight: 1.2, margin: '0 0 10px' }}>
+          <h1 style={{ fontSize: 28, fontWeight: 600, color: C.text, lineHeight: 1.2, margin: '0 0 10px' }}>
             Get farm updates<br />on WhatsApp
           </h1>
           <p style={{ fontSize: 14, color: C.grey, margin: 0 }}>
@@ -35,7 +35,7 @@ export default function ConnectNumber({ phone, setPhone, navigate }) {
           display: 'flex',
           alignItems: 'center',
           gap: 12,
-          background: '#fff',
+          background: 'var(--surface)',
           marginBottom: 'auto',
         }}>
           <span style={{
@@ -50,7 +50,6 @@ export default function ConnectNumber({ phone, setPhone, navigate }) {
             display: 'flex', gap: 8,
             fontFamily: "'IBM Plex Mono', monospace",
             fontSize: 16,
-            letterSpacing: 2,
           }}>
             {segments.map((seg, si) => (
               <span key={si}>
@@ -58,7 +57,7 @@ export default function ConnectNumber({ phone, setPhone, navigate }) {
                   const pos = si * 3 + ci;
                   const filled = pos < phone.length;
                   return (
-                    <span key={ci} style={{ color: filled ? C.text : '#c5c1ba' }}>
+                    <span key={ci} style={{ color: filled ? C.text : 'var(--text-subtle)' }}>
                       {filled ? ch : '0'}
                     </span>
                   );
