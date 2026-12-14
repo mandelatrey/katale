@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Menu, Plus, Sprout, ShoppingBasket, X } from 'lucide-react';
+import Lenis from 'lenis';
+import 'lenis/dist/lenis.css';
 import { links } from './links';
 import { CinematicLandscape } from './CinematicLandscape';
 import LandingWhatsApp from './LandingWhatsApp';
@@ -69,11 +71,29 @@ export default function Landing() {
     return () => html.classList.remove('lp-active');
   }, []);
 
+  // A light smoothing of wheel and trackpad scrolling (touch stays native).
+  // Lenis turns itself off under prefers-reduced-motion. Anchor links glide
+  // to their section; the sections' scroll-margin-top (landing.css) stops
+  // them below the fixed header.
+  useEffect(() => {
+    const lenis = new Lenis({
+      autoRaf: true,
+      lerp: 0.12,
+      allowNestedScroll: true,
+      anchors: true,
+    });
+    return () => lenis.destroy();
+  }, []);
+
   const closeMenu = () => setMenuOpen(false);
 
   return (
     <div className="landing-page">
-      <a className="lp-skip-link" href="#landing-main">
+      <a
+        className="lp-skip-link"
+        href="#landing-main"
+        onClick={() => document.getElementById('landing-main')?.focus({ preventScroll: true })}
+      >
         Skip to content
       </a>
 

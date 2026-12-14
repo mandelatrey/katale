@@ -56,7 +56,10 @@ const userSchema = new mongoose.Schema(
       copy:      { type: String },
       channel:   { type: String, default: "whatsapp" },
     },
-    // Granular permissions for staff/team members — ignored for admin/farmer roles
+    // Per-section switches for staff (team members), set by an admin on the
+    // Users page and enforced by lib/permissions.js. View lets them read a
+    // section; Change (canManage*) lets them add, edit and delete in it and
+    // implies View. Ignored for other roles.
     permissions: {
       canViewCommodities:  { type: Boolean, default: true },
       canViewTransactions: { type: Boolean, default: false },
@@ -65,9 +68,10 @@ const userSchema = new mongoose.Schema(
       canViewStatements:   { type: Boolean, default: false },
       canAddUsers:         { type: Boolean, default: false },
       canManageCommodities:{ type: Boolean, default: false },
-      // Create, update or cancel transactions from WhatsApp. Staff only;
-      // admins always can, farmers and brokers never can (read-only there).
+      // Record, edit and delete transactions, on the web and on WhatsApp.
       canManageTransactions:{ type: Boolean, default: false },
+      // Change a payment's status.
+      canManagePayments:   { type: Boolean, default: false },
     },
   },
   { minimize: false },

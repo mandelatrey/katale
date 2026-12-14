@@ -22,6 +22,7 @@ import { weekOverWeek } from '../lib/trend';
 import { ArrowLeftRight, Package, Wallet, Clock, ListFilter } from 'lucide-react';
 import { transactionPriority, priorityRank } from '../lib/priority';
 import { TXN_STATUS, TXN_TYPE } from '../lib/listMeta';
+import { can } from '../lib/permissions.js';
 
 const UGX_TO_USD = 3700;
 
@@ -700,7 +701,10 @@ function TransactionFormModal({ onClose, onSaved, initial, currentUser }) {
 }
 
 export default function TransactionsView({ currency = 'UGX', isMobile = false, currentUser = null }) {
-  const isAdmin = currentUser?.role === 'admin';
+  // Recording needs permission to add; Edit and Delete need the Transactions
+  // Change switch (lib/permissions.js). The server enforces the same.
+  const canCreate = can(currentUser, 'transactions', 'create');
+  const canChange = can(currentUser, 'transactions', 'write');
   const { commodities } = useCommodities();
   const [transactions, setTransactions] = useState([]);
   const [stats, setStats] = useState(null);
@@ -806,7 +810,7 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
   const rowActions = t => (
     <RowMenu label={`Actions for ${t.transactionId}`}>
       <DropdownMenuItem onSelect={() => setDetailsTxn(t)} className="gap-2 text-[13px]"><Info size={14} /> View details</DropdownMenuItem>
-      {isAdmin && (<>
+      {canChange && (<>
         <DropdownMenuItem onSelect={() => setEditTxn(t)} className="gap-2 text-[13px]"><Pencil size={14} /> Edit</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => setDeleteTxn(t)} className="gap-2 text-[13px] text-[var(--danger)] focus:bg-[var(--danger-tint)] focus:text-[var(--danger)]"><Trash2 size={14} /> Delete</DropdownMenuItem>
@@ -845,6 +849,7 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
     <div className="dashboard refined-dashboard">
       <header className="section-page-header">
         <h1 className="section-page-title">Transactions</h1>
+        {canCreate && (
         <Button
           size="lg"
           onClick={() => setShowModal(true)}
@@ -853,6 +858,7 @@ export default function TransactionsView({ currency = 'UGX', isMobile = false, c
           <Plus size={15} />
           <span>Record a trade</span>
         </Button>
+        )}
       </header>
 
       <StatGrid hasLead>

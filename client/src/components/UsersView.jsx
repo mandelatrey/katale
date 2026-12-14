@@ -14,6 +14,7 @@ function EyeIcon({ open }) {
 }
 import * as usersApi from '../api/users.js';
 import PhoneInput from './PhoneInput.jsx';
+import { setPermission } from '../lib/permissions.js';
 
 const ROLE_LABELS = {
   admin:   { label: 'Admin',       color: 'var(--text-muted)', bg: 'var(--surface-sunk)' },
@@ -32,16 +33,27 @@ const CATEGORIES = [
   { key: 'coordinator', label: 'Farmer coordinators' },
 ];
 
-const PERMISSIONS = [
-  { key: 'canViewCommodities',   label: 'View Commodities'   },
-  { key: 'canViewTransactions',  label: 'View Transactions'  },
-  { key: 'canViewPayments',      label: 'View Payments'      },
-  { key: 'canViewReports',       label: 'View Reports'       },
-  { key: 'canViewStatements',    label: 'View Statements'    },
-  { key: 'canAddUsers',          label: 'Add users' },
-  { key: 'canManageCommodities', label: 'Manage Commodities' },
-  { key: 'canManageTransactions', label: 'Change Transactions on WhatsApp' },
+// A team member's switches, one row per section. View lets them see the
+// section; Change lets them add, edit and delete in it, and turns View on
+// with it. The server enforces the same rules (server/lib/permissions.js).
+const PERMISSION_SECTIONS = [
+  { label: 'Transactions', view: 'canViewTransactions', change: 'canManageTransactions', changeHint: 'Record, edit and delete trades, on the web and on WhatsApp' },
+  { label: 'Payments',     view: 'canViewPayments',     change: 'canManagePayments',     changeHint: 'Update payment status' },
+  { label: 'Commodities',  view: 'canViewCommodities',  change: 'canManageCommodities',  changeHint: 'Add and edit commodities' },
+  { label: 'Reports',      view: 'canViewReports' },
+  { label: 'Statements',   view: 'canViewStatements' },
 ];
+const OTHER_PERMISSIONS = [
+  { key: 'canAddUsers', label: 'Add users' },
+];
+
+const DEFAULT_STAFF_PERMISSIONS = {
+  canViewCommodities: true,
+  canViewTransactions: false, canManageTransactions: false,
+  canViewPayments: false, canManagePayments: false,
+  canViewReports: false, canViewStatements: false,
+  canAddUsers: false, canManageCommodities: false,
+};
 
 function RoleBadge({ role }) {
   const cfg = ROLE_LABELS[role] || { label: role, color: 'var(--text-subtle)', bg: 'var(--surface-sunk)' };
@@ -72,31 +84,101 @@ function Avatar({ name, size = 32 }) {
   );
 }
 
-function PermissionToggle({ label, checked, onChange, disabled }) {
+function PermissionToggle({ label, checked, onChange, disabled, showLabel = true, title }) {
   return (
-    <label style={{
-      display: 'flex', alignItems: 'center', gap: 8, cursor: disabled ? 'default' : 'pointer',
+    <label title={title} style={{
+      display: 'inline-flex', alignItems: 'center', gap: 8, cursor: disabled ? 'default' : 'pointer',
       opacity: disabled ? 0.5 : 1,
     }}>
-      <div
-        onClick={disabled ? undefined : () => onChange(!checked)}
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={showLabel ? undefined : label}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
         style={{
-          width: 32, height: 18, borderRadius: 9,
+          width: 32, height: 18, borderRadius: 9, padding: 0, border: 0,
           background: checked ? 'var(--accent)' : 'var(--line)',
           position: 'relative', cursor: disabled ? 'default' : 'pointer',
           transition: 'background 0.2s ease', flexShrink: 0,
         }}
       >
-        <div style={{
-          width: 14, height: 14, borderRadius: '50%', background: 'var(--surface)',
+        <span style={{
+          display: 'block', width: 14, height: 14, borderRadius: '50%', background: 'var(--surface)',
           position: 'absolute', top: 2,
           left: checked ? 16 : 2,
           transition: 'left 0.2s ease',
           boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
         }} />
-      </div>
-      <span style={{ fontSize: 12, color: 'var(--text-muted)', userSelect: 'none' }}>{label}</span>
+      </button>
+      {showLabel && <span style={{ fontSize: 12, color: 'var(--text-muted)', userSelect: 'none' }}>{label}</span>}
     </label>
+  );
+}
+
+/** View / Change switches per section, plus the switches that aren't per section. */
+function PermissionsGrid({ value, onChange, disabled }) {
+  const head = { fontSize: 12, fontWeight: 600, color: 'var(--text-subtle)', textAlign: 'center', padding: '0 4px 6px' };
+  const cell = { padding: '6px 4px', borderTop: '1px solid var(--line-soft)' };
+  return (
+    <div>
+      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead>
+          <tr>
+            <th scope="col" style={{ ...head, textAlign: 'left', paddingLeft: 0 }}>Section</th>
+            <th scope="col" style={{ ...head, width: 72 }}>View</th>
+            <th scope="col" style={{ ...head, width: 72 }}>Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          {PERMISSION_SECTIONS.map(section => (
+            <tr key={section.label}>
+              <th scope="row" style={{ ...cell, textAlign: 'left', fontSize: 13, fontWeight: 400, color: 'var(--text)', paddingLeft: 0 }}>
+                {section.label}
+              </th>
+              <td style={{ ...cell, textAlign: 'center' }}>
+                <PermissionToggle
+                  label={`View ${section.label.toLowerCase()}`}
+                  showLabel={false}
+                  checked={!!value[section.view]}
+                  onChange={(val) => onChange(section.view, val)}
+                  disabled={disabled}
+                />
+              </td>
+              <td style={{ ...cell, textAlign: 'center' }}>
+                {section.change ? (
+                  <PermissionToggle
+                    label={`Change ${section.label.toLowerCase()}: ${section.changeHint.toLowerCase()}`}
+                    title={section.changeHint}
+                    showLabel={false}
+                    checked={!!value[section.change]}
+                    onChange={(val) => onChange(section.change, val)}
+                    disabled={disabled}
+                  />
+                ) : (
+                  <span style={{ fontSize: 12, color: 'var(--text-subtle)' }} title="This section is read-only">View only</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 24px', marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line-soft)' }}>
+        {OTHER_PERMISSIONS.map(p => (
+          <PermissionToggle
+            key={p.key}
+            label={p.label}
+            checked={!!value[p.key]}
+            onChange={(val) => onChange(p.key, val)}
+            disabled={disabled}
+          />
+        ))}
+      </div>
+      <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 8 }}>
+        Change lets them add, edit and delete. Turning it on also turns on View.
+      </div>
+    </div>
   );
 }
 
@@ -105,13 +187,21 @@ function UserRow({ user, isAdmin, onDelete, onUpdatePermissions, onEdit }) {
   const [perms, setPerms] = useState(user.permissions || {});
   const [saving, setSaving] = useState(false);
 
+  const [saveError, setSaveError] = useState('');
+
   const handlePermChange = useCallback(async (key, val) => {
     if (!isAdmin) return;
-    const next = { ...perms, [key]: val };
+    const previous = perms;
+    const next = setPermission(perms, key, val);
     setPerms(next);
     setSaving(true);
+    setSaveError('');
     try {
       await onUpdatePermissions(user._id, next);
+    } catch (err) {
+      // Put the switches back so they show what is actually saved.
+      setPerms(previous);
+      setSaveError(err.message || 'Could not save. Try again.');
     } finally {
       setSaving(false);
     }
@@ -222,19 +312,12 @@ function UserRow({ user, isAdmin, onDelete, onUpdatePermissions, onEdit }) {
           borderRadius: 8,
           border: '1px solid var(--line-soft)',
         }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-subtle)', marginBottom: 10 }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-subtle)', marginBottom: 10 }} aria-live="polite">
             Permissions {saving && <span style={{ color: 'var(--text-subtle)', fontWeight: 400 }}>(saving…)</span>}
+            {saveError && <span style={{ color: 'var(--danger)', fontWeight: 400 }}> {saveError}</span>}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '8px 24px' }}>
-            {PERMISSIONS.map(p => (
-              <PermissionToggle
-                key={p.key}
-                label={p.label}
-                checked={!!perms[p.key]}
-                onChange={(val) => handlePermChange(p.key, val)}
-                disabled={!isAdmin}
-              />
-            ))}
+          <div style={{ maxWidth: 420 }}>
+            <PermissionsGrid value={perms} onChange={handlePermChange} disabled={!isAdmin} />
           </div>
         </div>
       )}
@@ -245,12 +328,7 @@ function UserRow({ user, isAdmin, onDelete, onUpdatePermissions, onEdit }) {
 function AddUserModal({ onClose, onSave, defaultRole }) {
   const [form, setForm] = useState({
     name: '', phoneE164: '', role: defaultRole || 'farmer', password: '',
-    permissions: {
-      canViewCommodities: true,
-      canViewTransactions: false,
-      canViewPayments: false, canViewReports: false, canViewStatements: false,
-      canAddUsers: false, canManageCommodities: false, canManageTransactions: false,
-    },
+    permissions: DEFAULT_STAFF_PERMISSIONS,
   });
   const [revealPassword, setRevealPassword] = useState(false);
   const [error, setError] = useState('');
@@ -388,15 +466,11 @@ function AddUserModal({ onClose, onSave, defaultRole }) {
           {form.role === 'staff' && (
             <div>
               <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 8 }}>Initial Permissions</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--line-soft)' }}>
-                {PERMISSIONS.map(p => (
-                  <PermissionToggle
-                    key={p.key}
-                    label={p.label}
-                    checked={!!form.permissions[p.key]}
-                    onChange={(val) => setForm(f => ({ ...f, permissions: { ...f.permissions, [p.key]: val } }))}
-                  />
-                ))}
+              <div style={{ padding: '10px 12px', background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--line-soft)' }}>
+                <PermissionsGrid
+                  value={form.permissions}
+                  onChange={(key, val) => setForm(f => ({ ...f, permissions: setPermission(f.permissions, key, val) }))}
+                />
               </div>
             </div>
           )}

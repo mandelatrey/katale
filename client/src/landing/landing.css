@@ -2,13 +2,43 @@
    Agribridge public home page.
 
    Built on the app's own tokens (index.css): the same cool surfaces, the
-   same restrained green, IBM Plex Sans for words and Plex Mono for figures,
-   and the same double "ledger rule" under the one phrase that matters.
+   same restrained green and the same double "ledger rule" under the one
+   phrase that matters. Headings are set in Jost, everything else in Satoshi,
+   figures included (with tabular numerals); the app keeps IBM Plex Sans and
+   Plex Mono.
    Sections alternate between the page background, the sunk surface and the
    ink panel the login screen uses, so no lines or gradients are needed to
-   separate them. Motion is limited to 160–240ms state changes and a 240ms
-   photo crossfade; everything else is still.
+   separate them. Motion is soft and eased: Lenis smooths wheel scrolling,
+   state changes ease out over ~280ms, photos crossfade over 900ms and
+   settle with a slow zoom. All of it drops away under reduced motion.
    ───────────────────────────────────────────────────────────────────── */
+
+/* ─── Fonts (self-hosted variable fonts) ──
+   Jost (OFL) for headings; Satoshi (ITF Free Font License, credit in
+   /fonts/SATOSHI-LICENSE.txt) for body text. Both cover Luganda’s ŋ. */
+@font-face {
+  font-family: 'Jost';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/jost-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Jost';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/jost-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Satoshi';
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url('/fonts/satoshi-variable.woff2') format('woff2-variations');
+}
 
 /* Let the landing page scroll as a normal document inside the app shell. */
 html.lp-active,
@@ -33,6 +63,21 @@ html.lp-active #root {
   --lp-display: clamp(2.25rem, 1.35rem + 3.1vw, 3.75rem); /* 36 → 60 */
   --lp-h2: clamp(1.75rem, 1.35rem + 1.4vw, 2.5rem);       /* 28 → 40 */
   --lp-h3: var(--text-xl);                                 /* 22 */
+  /* The fixed, floating header: its gap from the top, its height, and the
+     room content needs to clear it. */
+  --lp-header-top: 12px;
+  --lp-header-height: 58px;
+  /* Motion: a long, soft ease-out for state changes and a symmetrical
+     ease for crossfades. */
+  --lp-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --lp-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --lp-dur: 280ms;
+  --lp-header-space: calc(var(--lp-header-top) + var(--lp-header-height));
+  /* Satoshi for body text, including anything that asks for the mono face,
+     and Jost for headings; the app outside .landing-page keeps Plex. */
+  --font: 'Satoshi', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: var(--font);
+  --font-display: 'Jost', 'Satoshi', system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);
   font-family: var(--font);
@@ -55,6 +100,7 @@ html.lp-active #root {
   list-style: none;
 }
 :where(.landing-page) :where(h1, h2, h3) {
+  font-family: var(--font-display);
   font-weight: 600;
   color: inherit;
   text-wrap: balance;
@@ -78,7 +124,7 @@ html.lp-active #root {
 }
 .landing-page section[id],
 .landing-page details[id] {
-  scroll-margin-top: 16px;
+  scroll-margin-top: calc(var(--lp-header-space) + 16px);
 }
 #landing-main:focus {
   outline: none;
@@ -102,9 +148,8 @@ html.lp-active #root {
   text-decoration-skip-ink: none;
 }
 
-/* Text figures in columns read like a ledger. */
+/* Figures in columns still line up like a ledger: tabular numerals. */
 .landing-page .figure {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -125,7 +170,8 @@ html.lp-active #root {
   transform: none;
 }
 .lp-offline {
-  margin-bottom: 16px;
+  margin-top: 8px;
+  box-shadow: var(--shadow-md);
   padding: 12px 16px;
   border-radius: var(--radius-sm);
   background: var(--notice-tint);
@@ -144,8 +190,8 @@ html.lp-active #root {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 48px;
-  padding: 0 20px;
+  min-height: 44px;
+  padding: 0 18px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font-size: var(--text-md);
@@ -155,8 +201,23 @@ html.lp-active #root {
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    background-color var(--lp-dur) var(--lp-ease-out),
+    border-color var(--lp-dur) var(--lp-ease-out),
+    color var(--lp-dur) var(--lp-ease-out),
+    box-shadow var(--lp-dur) var(--lp-ease-out),
+    transform var(--lp-dur) var(--lp-ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lp-button:hover {
+    transform: translateY(-1px);
+  }
+  .lp-button:active {
+    transform: translateY(0) scale(0.98);
+    transition-duration: 90ms;
+  }
+}
+.lp-button-primary:hover {
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 .lp-button svg {
   flex-shrink: 0;
@@ -200,10 +261,10 @@ html.lp-active #root {
   text-decoration: underline;
 }
 .lp-link svg {
-  transition: transform var(--dur-fast) var(--ease);
+  transition: transform var(--lp-dur) var(--lp-ease-out);
 }
 .lp-link:hover svg {
-  transform: translateX(2px);
+  transform: translateX(3px);
 }
 .lp-link-quiet {
   display: flex;
@@ -219,15 +280,38 @@ html.lp-active #root {
   outline-color: var(--on-ink);
 }
 
-/* ── Header ── */
+/* ── Header: a bar that hangs just below the top edge, fixed while the page
+   scrolls, over the hero and every section after it. ── */
 .lp-header {
-  background: var(--bg);
+  position: fixed;
+  top: var(--lp-header-top);
+  left: 0;
+  right: 0;
+  z-index: 200;
+  pointer-events: none; /* only the bar and menu take clicks, not the gutters */
+}
+.lp-header > * {
+  pointer-events: auto;
 }
 .lp-header-row {
   display: flex;
   align-items: center;
   gap: 32px;
-  min-height: 72px;
+  min-height: var(--lp-header-height);
+  padding: 8px 8px 8px 20px;
+  border: 1px solid color-mix(in srgb, var(--surface) 55%, transparent);
+  border-radius: var(--radius-lg);
+  /* Frosted glass: 72% surface keeps the links above 9:1 even over the ink
+     panel; where backdrop blur isn't supported, fall back to near-opaque. */
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: 0 1px 2px rgba(15, 28, 26, 0.06), 0 8px 24px rgba(15, 28, 26, 0.12);
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .lp-header-row {
+    background: color-mix(in srgb, var(--surface) 72%, transparent);
+    -webkit-backdrop-filter: saturate(1.6) blur(20px);
+            backdrop-filter: saturate(1.6) blur(20px);
+  }
 }
 .lp-home-link {
   display: inline-flex;
@@ -251,26 +335,34 @@ html.lp-active #root {
 .lp-footer nav a {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 40px;
   color: var(--text-muted);
   font-size: var(--text-base);
   text-decoration: none;
-  transition: color var(--dur-fast) var(--ease);
+  /* An underline that draws in from the left on hover. */
+  background: linear-gradient(currentColor, currentColor) no-repeat left calc(50% + 0.8em) / 0 1px;
+  transition:
+    color var(--lp-dur) var(--lp-ease-out),
+    background-size var(--lp-dur) var(--lp-ease-out);
+}
+.lp-nav a {
+  color: var(--text);
 }
 .lp-nav a:hover,
 .lp-footer nav a:hover {
   color: var(--text);
-  text-decoration: underline;
+  background-size: 100% 1px;
 }
 .lp-header-sign-in {
-  min-height: 44px;
+  min-height: 40px;
+  padding: 0 16px;
   font-size: var(--text-base);
 }
 .lp-menu-toggle {
   display: none;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: 40px;
   padding: 0 14px;
   border: 1px solid var(--line-field);
   border-radius: var(--radius-sm);
@@ -285,9 +377,10 @@ html.lp-active #root {
 }
 .lp-mobile-menu {
   display: grid;
-  margin-bottom: 16px;
+  margin-top: 8px;
   padding: 8px;
-  border-radius: var(--radius-md);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-md);
 }
@@ -302,12 +395,25 @@ html.lp-active #root {
 .lp-mobile-menu a:hover {
   background: var(--surface-sunk);
 }
+@media (prefers-reduced-motion: no-preference) {
+  .lp-mobile-menu {
+    transition:
+      opacity var(--lp-dur) var(--lp-ease-out),
+      transform var(--lp-dur) var(--lp-ease-out);
+  }
+  @starting-style {
+    .lp-mobile-menu {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+}
 
-/* ── Hero: ink panel with the headline, the photos beside it ── */
+/* ── Hero: ink panel with the headline, the photos filling the right half ── */
 .lp-hero {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  min-height: clamp(560px, calc(100svh - 72px), 800px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: clamp(600px, 100svh, 880px);
   background: var(--ink);
   color: var(--on-ink);
 }
@@ -316,8 +422,8 @@ html.lp-active #root {
   flex-direction: column;
   justify-content: center;
   gap: 24px;
-  padding: clamp(48px, 6vw, 88px) clamp(32px, 4vw, 64px) clamp(48px, 6vw, 88px)
-    max(var(--lp-gutter), calc((100vw - 1240px) / 2));
+  padding: calc(var(--lp-header-space) + clamp(32px, 4vw, 56px)) clamp(32px, 4vw, 64px)
+    clamp(48px, 6vw, 88px) max(var(--lp-gutter), calc((100vw - 1240px) / 2));
 }
 .lp-hero-title {
   font-size: var(--lp-display);
@@ -347,25 +453,40 @@ html.lp-active #root {
   color: var(--on-ink);
 }
 
-/* The slideshow (CinematicLandscape.jsx). */
+/* The slideshow (CinematicLandscape.jsx). The photo fills the whole right
+   half as a backdrop; the caption and controls sit on top of it, over a
+   gradient that deepens toward the bottom edge so they stay readable. */
 .lp-photos {
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  isolation: isolate;
   min-width: 0;
+  min-height: 320px;
 }
 .lp-photo-frame {
-  position: relative;
-  flex: 1;
-  min-height: 320px;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
   background: var(--ink);
   touch-action: pan-y;
+}
+.lp-photo-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--ink) 88%, transparent) 0%,
+    color-mix(in srgb, var(--ink) 62%, transparent) 14%,
+    color-mix(in srgb, var(--ink) 24%, transparent) 30%,
+    transparent 46%
+  );
 }
 .lp-photo {
   position: absolute;
   inset: 0;
   opacity: 0;
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity 900ms var(--lp-ease-in-out);
 }
 .lp-photo.is-shown {
   opacity: 1;
@@ -376,15 +497,31 @@ html.lp-active #root {
   object-fit: cover;
   object-position: 60% 50%;
 }
+/* Each photo settles in with a slow zoom as it fades up. */
+@media (prefers-reduced-motion: no-preference) {
+  .lp-photo img {
+    transform: scale(1.06);
+    /* Reset only once the photo has faded out, so it never zooms back
+       while it is still visible. */
+    transition: transform 0s linear 900ms;
+  }
+  .lp-photo.is-shown img {
+    transform: scale(1);
+    transition: transform 7s var(--lp-ease-out);
+  }
+}
 .lp-photo-harvest img { object-position: 70% 50%; }
 .lp-photo-transport img { object-position: 80% 50%; }
 .lp-photo-market img { object-position: 85% 50%; }
 .lp-photo-bar {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 12px max(var(--lp-gutter), calc((100vw - 1240px) / 2)) 12px 24px;
+  padding: 24px max(var(--lp-gutter), calc((100vw - 1240px) / 2)) 20px 32px;
 }
 .lp-photo-caption {
   max-width: 34rem;
@@ -413,7 +550,7 @@ html.lp-active #root {
   background: transparent;
   color: var(--on-ink);
   cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease);
+  transition: background-color var(--lp-dur) var(--lp-ease-out);
 }
 .lp-icon-button:hover {
   background: rgba(255, 255, 255, 0.1);
@@ -436,7 +573,7 @@ html.lp-active #root {
   height: 8px;
   border: 1px solid var(--on-ink-muted);
   border-radius: 50%;
-  transition: background-color var(--dur-fast) var(--ease);
+  transition: background-color var(--lp-dur) var(--lp-ease-out);
 }
 .lp-photo-markers button[aria-pressed='true'] span {
   border-color: var(--on-ink);
@@ -523,7 +660,7 @@ html.lp-active #root {
   padding: 10px;
   border-radius: var(--radius-md);
   text-decoration: none;
-  transition: background-color var(--dur-fast) var(--ease);
+  transition: background-color var(--lp-dur) var(--lp-ease-out);
 }
 .lp-supply-list a:hover {
   background: var(--surface-sunk);
@@ -657,7 +794,7 @@ html.lp-active #root {
 .lp-faq summary svg {
   flex-shrink: 0;
   color: var(--text-subtle);
-  transition: transform var(--dur-fast) var(--ease);
+  transition: transform var(--lp-dur) var(--lp-ease-out);
 }
 .lp-faq details[open] summary svg {
   transform: rotate(45deg);
@@ -707,15 +844,14 @@ html.lp-active #root {
     grid-template-columns: 1fr;
   }
   .lp-hero-copy {
-    padding: 56px var(--lp-gutter) 40px;
+    padding: calc(var(--lp-header-space) + 48px) var(--lp-gutter) 40px;
   }
-  .lp-photo-frame {
-    flex: none;
+  .lp-photos {
     aspect-ratio: 3 / 2;
     min-height: 0;
   }
   .lp-photo-bar {
-    padding: 12px var(--lp-gutter) 16px;
+    padding: 24px var(--lp-gutter) 16px;
   }
   .lp-market-grid,
   .lp-cooperative-grid,
@@ -731,7 +867,7 @@ html.lp-active #root {
     display: inline-flex;
   }
   .lp-hero-copy {
-    padding-top: 40px;
+    padding-top: calc(var(--lp-header-space) + 32px);
   }
   .lp-hero-lede {
     font-size: var(--text-md);
@@ -739,10 +875,26 @@ html.lp-active #root {
   .lp-actions .lp-button {
     flex: 1 1 auto;
   }
+  /* Too little photo to carry a stacked caption: the bar goes back below it. */
+  .lp-photos {
+    display: flex;
+    flex-direction: column;
+    aspect-ratio: auto;
+  }
+  .lp-photo-frame {
+    position: relative;
+    inset: auto;
+    aspect-ratio: 3 / 2;
+  }
+  .lp-photo-frame::after {
+    content: none;
+  }
   .lp-photo-bar {
+    position: static;
     flex-direction: column;
     align-items: stretch;
     gap: 4px;
+    padding-top: 12px;
   }
   .lp-photo-controls {
     margin-left: -12px;

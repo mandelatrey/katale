@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Wallet, Clock, Smartphone, CircleCheck, CreditCard, ListFilter, Copy } from 'lucide-react';
 import Tooltip from './Tooltip';
 import StatCard, { StatGrid } from './ui/StatCard';
+import { can } from '../lib/permissions.js';
 import DataTable, { ListPanel, PanelSearch, PanelButton, RowMenu, IconText, StatusCell, PriorityCell, PersonCell, MobileRow } from './DataTable';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator } from './ui/dropdown-menu';
 import { weekOverWeek } from '../lib/trend';
@@ -11,7 +12,9 @@ import * as paymentsApi from '../api/payments.js';
 
 const UGX_TO_USD = 3700;
 
-export default function PaymentsView({ currency = 'UGX', isMobile = false }) {
+export default function PaymentsView({ currency = 'UGX', isMobile = false, currentUser = null }) {
+  // Changing a status needs the Payments Change switch (lib/permissions.js).
+  const canChange = can(currentUser, 'payments', 'write');
   const [payments, setPayments] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -120,7 +123,7 @@ export default function PaymentsView({ currency = 'UGX', isMobile = false }) {
 
   const rowActions = p => (
     <RowMenu label={`Actions for ${p.paymentId}`}>
-      {Object.entries(PAYMENT_STATUS).filter(([status]) => status !== p.status).map(([status, meta]) => (
+      {canChange && Object.entries(PAYMENT_STATUS).filter(([status]) => status !== p.status).map(([status, meta]) => (
         <DropdownMenuItem
           key={status}
           onSelect={() => changePaymentStatus(p, status)}
@@ -130,7 +133,7 @@ export default function PaymentsView({ currency = 'UGX', isMobile = false }) {
           <meta.icon size={14} /> Mark as {meta.label.toLowerCase()}
         </DropdownMenuItem>
       ))}
-      <DropdownMenuSeparator />
+      {canChange && <DropdownMenuSeparator />}
       <DropdownMenuItem onSelect={() => copy(p.paymentId)} className="gap-2 text-[13px]"><Copy size={14} /> Copy payment ID</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => copy(p.reference)} disabled={!p.reference} className="gap-2 text-[13px]"><Copy size={14} /> Copy reference</DropdownMenuItem>
     </RowMenu>
