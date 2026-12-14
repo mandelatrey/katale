@@ -98,7 +98,7 @@ router.post(
     const token = signToken({ userId: user._id, role: user.role });
     return {
       token,
-      user: { id: user._id, name: user.name, role: user.role },
+      user: { id: user._id, name: user.name, role: user.role, permissions: user.permissions },
     };
   })
 );
@@ -220,6 +220,7 @@ router.post(
       name: user.name,
       role: user.role,
       phoneE164: user.phoneE164,
+      permissions: user.permissions,
     };
     // Farmer/broker get a JWT so the OTP flow doubles as login. Admins do
     // too, but only when FORCE_OTP_FOR_ADMINS is set (dev switch) — otherwise

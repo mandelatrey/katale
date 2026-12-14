@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { ROUTES } from '../routes';
 import { Factory, CreditCard, Receipt, FileText, Bell, LogOut, ChevronDown, ChevronRight, Network } from './Icons';
 import * as paymentsApi from '../api/payments.js';
+import { can } from '../lib/permissions.js';
 import IonIcon from './IonIcon';
 import {
   Sidebar,
@@ -18,16 +19,15 @@ import {
   useSidebar,
 } from './ui/sidebar';
 
-const API_URL = '/api';
-
 const ShieldIcon = (p) => <IonIcon name="shield-checkmark-outline" {...p} />;
 
+// Each section shows only to users allowed to view it (lib/permissions.js).
 const NAV_ITEMS = [
-  { label: 'Commodities',  icon: Factory,          route: ROUTES.MAP },
-  { label: 'Transactions', icon: CreditCard,       route: ROUTES.TRANSACTIONS },
-  { label: 'Payments',     icon: Receipt,          route: ROUTES.PAYMENTS },
-  { label: 'Reports',      icon: FileText,         route: ROUTES.REPORTS },
-  { label: 'Statements',   icon: FileText,         route: ROUTES.STATEMENTS },
+  { label: 'Commodities',  icon: Factory,          route: ROUTES.MAP,          section: 'commodities' },
+  { label: 'Transactions', icon: CreditCard,       route: ROUTES.TRANSACTIONS, section: 'transactions' },
+  { label: 'Payments',     icon: Receipt,          route: ROUTES.PAYMENTS,     section: 'payments' },
+  { label: 'Reports',      icon: FileText,         route: ROUTES.REPORTS,      section: 'reports' },
+  { label: 'Statements',   icon: FileText,         route: ROUTES.STATEMENTS,   section: 'statements' },
 ];
 
 // Team-only pages (admins and staff).
@@ -43,17 +43,14 @@ export default function NavigationSidebar({ onNavigate, user, onLogout, onOpenAc
   const location = useLocation();
   const { open, toggleSidebar } = useSidebar();
   const [pendingPayments, setPendingPayments] = useState(0);
+  const canSeePayments = can(user, 'payments', 'read');
 
   useEffect(() => {
+    if (!canSeePayments) return;
     paymentsApi.listPayments({ status: 'pending', limit: 100 })
-      .then(data => {
-        if (Array.isArray(data)) setPendingPayments(data.length);
-      })
-    fetch(`${API_URL}/payments?status=pending&limit=100`)
-      .then(r => r.json())
       .then(data => { if (Array.isArray(data)) setPendingPayments(data.length); })
       .catch(() => {});
-  }, []);
+  }, [canSeePayments]);
 
   useEffect(() => {
     localStorage.setItem('nav-collapsed', String(!open));
@@ -99,7 +96,7 @@ export default function NavigationSidebar({ onNavigate, user, onLogout, onOpenAc
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
-              {NAV_ITEMS.map((item) => (
+              {NAV_ITEMS.filter((item) => can(user, item.section, 'read')).map((item) => (
                 <SidebarMenuItem key={item.label}>
                   <SidebarMenuButton
                     isActive={location.pathname === item.route}

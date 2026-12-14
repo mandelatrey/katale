@@ -34,6 +34,8 @@ import AccountModal from './components/AccountModal';
 import AddCommodityModal from './components/AddCommodityModal';
 import ArchitectureView from './components/ArchitectureView';
 import NotFound from './components/NotFound';
+import NoAccess from './components/NoAccess';
+import { can } from './lib/permissions.js';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -183,8 +185,20 @@ function App() {
   const isMobile = useIsMobile();
   const { commodities, add: addCommodity } = useCommodities();
   const [addCommodityOpen, setAddCommodityOpen] = useState(false);
-  const canManageCommodities = user?.role === 'admin' || !!user?.permissions?.canManageCommodities;
+  const canManageCommodities = can(user, 'commodities', 'write');
   const isTeam = user?.role === 'admin' || user?.role === 'staff';
+  // Sections follow the user's View switches (lib/permissions.js); the
+  // server refuses the data as well. Home is the first section they can view.
+  const canView = (section) => can(user, section, 'read');
+  const homeRoute =
+    [
+      [ROUTES.TRANSACTIONS, 'transactions'],
+      [ROUTES.PAYMENTS, 'payments'],
+      [ROUTES.REPORTS, 'reports'],
+      [ROUTES.STATEMENTS, 'statements'],
+      [ROUTES.MAP, 'commodities'],
+    ].find(([, section]) => canView(section))?.[0] ?? (isTeam ? ROUTES.NETWORKS : ROUTES.TRANSACTIONS);
+  const guard = (section, label, element) => (canView(section) ? element : <NoAccess section={label} />);
 
   useEffect(() => {
     if (user?.role !== 'admin') return;
@@ -456,6 +470,11 @@ function App() {
   if (user.role === 'farmer') return <FarmerPortal user={user} onLogout={logout} />;
   if (user.role === 'coordinator') return <CoordinatorPortal user={user} onLogout={logout} />;
 
+  // The map lives outside <Routes>, so guard its address here.
+  if (!isMobile && location.pathname === ROUTES.MAP && !canView('commodities')) {
+    return <Navigate to={homeRoute} replace />;
+  }
+
   return (
     <TooltipProvider>
     <SidebarProvider
@@ -479,14 +498,14 @@ function App() {
       {!isMobile && location.pathname !== ROUTES.MAP && (
         <div style={{ flex: 1, flexDirection: 'column', minHeight: 0, overflow: 'hidden', display: 'flex' }}>
           <Routes>
-            <Route path="/" element={<Navigate to={ROUTES.TRANSACTIONS} replace />} />
-            <Route path={ROUTES.TRANSACTIONS} element={<TransactionsView currency={currency} currentUser={user} />} />
-            <Route path={ROUTES.PAYMENTS} element={<PaymentsView currency={currency} />} />
-            <Route path={ROUTES.REPORTS} element={<ReportsView currency={currency} />} />
-            <Route path={ROUTES.STATEMENTS} element={<StatementsView currency={currency} />} />
+            <Route path="/" element={<Navigate to={homeRoute} replace />} />
+            <Route path={ROUTES.TRANSACTIONS} element={guard('transactions', 'transactions', <TransactionsView currency={currency} currentUser={user} />)} />
+            <Route path={ROUTES.PAYMENTS} element={guard('payments', 'payments', <PaymentsView currency={currency} currentUser={user} />)} />
+            <Route path={ROUTES.REPORTS} element={guard('reports', 'reports', <ReportsView currency={currency} />)} />
+            <Route path={ROUTES.STATEMENTS} element={guard('statements', 'statements', <StatementsView currency={currency} />)} />
             <Route
               path={ROUTES.NETWORKS}
-              element={isTeam ? <FarmerNetworksView currentUser={user} /> : <Navigate to={ROUTES.TRANSACTIONS} replace />}
+              element={isTeam ? <FarmerNetworksView currentUser={user} /> : <Navigate to={homeRoute} replace />}
             />
             <Route path={ROUTES.USERS} element={<UsersView currentUser={user} />} />
             <Route path={ROUTES.ARCHITECTURE} element={<ArchitectureView />} />
@@ -693,22 +712,22 @@ function App() {
             {/* ── Mobile Tab View Panels (sit above map, below top nav) ── */}
             {activeTab === 'transactions' && (
               <div className="mobile-view-panel">
-                <TransactionsView currency={currency} isMobile={true} currentUser={user} />
+                {guard('transactions', 'transactions', <TransactionsView currency={currency} isMobile={true} currentUser={user} />)}
               </div>
             )}
             {activeTab === 'payments' && (
               <div className="mobile-view-panel">
-                <PaymentsView currency={currency} isMobile={true} />
+                {guard('payments', 'payments', <PaymentsView currency={currency} isMobile={true} currentUser={user} />)}
               </div>
             )}
             {activeTab === 'reports' && (
               <div className="mobile-view-panel">
-                <ReportsView currency={currency} isMobile={true} />
+                {guard('reports', 'reports', <ReportsView currency={currency} isMobile={true} />)}
               </div>
             )}
             {activeTab === 'statements' && (
               <div className="mobile-view-panel">
-                <StatementsView currency={currency} isMobile={true} />
+                {guard('statements', 'statements', <StatementsView currency={currency} isMobile={true} />)}
               </div>
             )}
             {activeTab === 'networks' && isTeam && (
@@ -1039,9 +1058,9 @@ function App() {
               </div>
               <div className="mobile-more-grid">
                 {[
-                  { label: 'Payments',        tab: 'payments',      icon: CreditCard },
-                  { label: 'Reports',         tab: 'reports',       icon: BarChart2  },
-                  { label: 'Statements',      tab: 'statements',    icon: FileText   },
+                  ...(canView('payments') ? [{ label: 'Payments', tab: 'payments', icon: CreditCard }] : []),
+                  ...(canView('reports') ? [{ label: 'Reports', tab: 'reports', icon: BarChart2 }] : []),
+                  ...(canView('statements') ? [{ label: 'Statements', tab: 'statements', icon: FileText }] : []),
                   ...(isTeam ? [{ label: 'Farmer networks', tab: 'networks', icon: Network }] : []),
                   ...(user?.role === 'admin' ? [{ label: 'Users', tab: 'users', icon: Users }] : []),
                   { label: 'Notifications',   tab: 'notifications', icon: Bell       },
@@ -1094,6 +1113,7 @@ function App() {
 
             {/* ── Bottom Tab Bar ── */}
             <nav className="mobile-tab-bar">
+              {canView('commodities') && (
               <button
                 className={`mobile-tab-item${activeTab === 'commodities' ? ' active' : ''}`}
                 onClick={() => {
@@ -1104,6 +1124,8 @@ function App() {
                 <Leaf size={20} color={activeTab === 'commodities' ? 'var(--accent)' : 'var(--text-subtle)'} />
                 <span className="mobile-tab-label">Commodities</span>
               </button>
+              )}
+              {canView('transactions') && (
               <button
                 className={`mobile-tab-item${activeTab === 'transactions' ? ' active' : ''}`}
                 onClick={() => {
@@ -1114,6 +1136,7 @@ function App() {
                 <Receipt size={20} color={activeTab === 'transactions' ? 'var(--accent)' : 'var(--text-subtle)'} />
                 <span className="mobile-tab-label">Transactions</span>
               </button>
+              )}
               <button
                 className={`mobile-tab-item${activeTab === 'users' ? ' active' : ''}`}
                 onClick={() => {

@@ -13,7 +13,8 @@
 // open to every registered sender.
 //
 // Changing records over WhatsApp (create, update, cancel a transaction) is
-// limited to admins and to staff with permissions.canManageTransactions.
+// limited to admins and to staff with permissions.canManageTransactions, the
+// same "Change transactions" switch the web API checks (lib/permissions.js).
 // Farmers and brokers are read-only on WhatsApp whatever their flags say.
 
 import mongoose from "mongoose";
