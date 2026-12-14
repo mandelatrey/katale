@@ -3,31 +3,40 @@
 
    Built on the app's own tokens (index.css): the same cool surfaces, the
    same restrained green and the same double "ledger rule" under the one
-   phrase that matters. Type is Manrope throughout, figures included (with
-   tabular numerals); the app keeps IBM Plex Sans and Plex Mono.
+   phrase that matters. Headings are set in Jost, everything else in Satoshi,
+   figures included (with tabular numerals); the app keeps IBM Plex Sans and
+   Plex Mono.
    Sections alternate between the page background, the sunk surface and the
    ink panel the login screen uses, so no lines or gradients are needed to
    separate them. Motion is limited to 160–240ms state changes and a 240ms
    photo crossfade; everything else is still.
    ───────────────────────────────────────────────────────────────────── */
 
-/* ─── Manrope (self-hosted variable font, OFL) ── */
+/* ─── Fonts (self-hosted variable fonts) ──
+   Jost (OFL) for headings; Satoshi (ITF Free Font License, credit in
+   /fonts/SATOSHI-LICENSE.txt) for body text. Both cover Luganda’s ŋ. */
 @font-face {
-  font-family: 'Manrope';
+  font-family: 'Jost';
   font-style: normal;
-  font-weight: 200 800;
+  font-weight: 100 900;
   font-display: swap;
-  src: url('/fonts/manrope-latin-wght-normal.woff2') format('woff2-variations');
+  src: url('/fonts/jost-latin-wght-normal.woff2') format('woff2-variations');
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
-/* Latin Extended covers Luganda’s ŋ and other East African orthographies. */
 @font-face {
-  font-family: 'Manrope';
+  font-family: 'Jost';
   font-style: normal;
-  font-weight: 200 800;
+  font-weight: 100 900;
   font-display: swap;
-  src: url('/fonts/manrope-latin-ext-wght-normal.woff2') format('woff2-variations');
+  src: url('/fonts/jost-latin-ext-wght-normal.woff2') format('woff2-variations');
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Satoshi';
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url('/fonts/satoshi-variable.woff2') format('woff2-variations');
 }
 
 /* Let the landing page scroll as a normal document inside the app shell. */
@@ -53,10 +62,11 @@ html.lp-active #root {
   --lp-display: clamp(2.25rem, 1.35rem + 3.1vw, 3.75rem); /* 36 → 60 */
   --lp-h2: clamp(1.75rem, 1.35rem + 1.4vw, 2.5rem);       /* 28 → 40 */
   --lp-h3: var(--text-xl);                                 /* 22 */
-  /* Manrope for everything on this page, including anything that asks for
-     the mono face; the app outside .landing-page keeps Plex. */
-  --font: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Satoshi for body text, including anything that asks for the mono face,
+     and Jost for headings; the app outside .landing-page keeps Plex. */
+  --font: 'Satoshi', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: var(--font);
+  --font-display: 'Jost', 'Satoshi', system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);
   font-family: var(--font);
@@ -79,6 +89,7 @@ html.lp-active #root {
   list-style: none;
 }
 :where(.landing-page) :where(h1, h2, h3) {
+  font-family: var(--font-display);
   font-weight: 600;
   color: inherit;
   text-wrap: balance;
