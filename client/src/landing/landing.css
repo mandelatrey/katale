@@ -326,10 +326,10 @@ html.lp-active #root {
   background: var(--surface-sunk);
 }
 
-/* ── Hero: ink panel with the headline, the photos beside it ── */
+/* ── Hero: ink panel with the headline, the photos filling the right half ── */
 .lp-hero {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   min-height: clamp(560px, calc(100svh - 72px), 800px);
   background: var(--ink);
   color: var(--on-ink);
@@ -370,19 +370,34 @@ html.lp-active #root {
   color: var(--on-ink);
 }
 
-/* The slideshow (CinematicLandscape.jsx). */
+/* The slideshow (CinematicLandscape.jsx). The photo fills the whole right
+   half as a backdrop; the caption and controls sit on top of it, over a
+   gradient that deepens toward the bottom edge so they stay readable. */
 .lp-photos {
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  isolation: isolate;
   min-width: 0;
+  min-height: 320px;
 }
 .lp-photo-frame {
-  position: relative;
-  flex: 1;
-  min-height: 320px;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
   background: var(--ink);
   touch-action: pan-y;
+}
+.lp-photo-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--ink) 88%, transparent) 0%,
+    color-mix(in srgb, var(--ink) 62%, transparent) 14%,
+    color-mix(in srgb, var(--ink) 24%, transparent) 30%,
+    transparent 46%
+  );
 }
 .lp-photo {
   position: absolute;
@@ -403,11 +418,14 @@ html.lp-active #root {
 .lp-photo-transport img { object-position: 80% 50%; }
 .lp-photo-market img { object-position: 85% 50%; }
 .lp-photo-bar {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 12px max(var(--lp-gutter), calc((100vw - 1240px) / 2)) 12px 24px;
+  padding: 24px max(var(--lp-gutter), calc((100vw - 1240px) / 2)) 20px 32px;
 }
 .lp-photo-caption {
   max-width: 34rem;
@@ -732,13 +750,12 @@ html.lp-active #root {
   .lp-hero-copy {
     padding: 56px var(--lp-gutter) 40px;
   }
-  .lp-photo-frame {
-    flex: none;
+  .lp-photos {
     aspect-ratio: 3 / 2;
     min-height: 0;
   }
   .lp-photo-bar {
-    padding: 12px var(--lp-gutter) 16px;
+    padding: 24px var(--lp-gutter) 16px;
   }
   .lp-market-grid,
   .lp-cooperative-grid,
@@ -762,10 +779,26 @@ html.lp-active #root {
   .lp-actions .lp-button {
     flex: 1 1 auto;
   }
+  /* Too little photo to carry a stacked caption: the bar goes back below it. */
+  .lp-photos {
+    display: flex;
+    flex-direction: column;
+    aspect-ratio: auto;
+  }
+  .lp-photo-frame {
+    position: relative;
+    inset: auto;
+    aspect-ratio: 3 / 2;
+  }
+  .lp-photo-frame::after {
+    content: none;
+  }
   .lp-photo-bar {
+    position: static;
     flex-direction: column;
     align-items: stretch;
     gap: 4px;
+    padding-top: 12px;
   }
   .lp-photo-controls {
     margin-left: -12px;

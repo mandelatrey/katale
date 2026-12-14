@@ -153,7 +153,7 @@ export function CinematicLandscape({ paused, onTogglePause }) {
                 <source
                   type="image/webp"
                   srcSet={`/images/agribridge-${scene.id}-640.webp 640w, /images/agribridge-${scene.id}-1024.webp 1024w, /images/agribridge-${scene.id}-1536.webp 1536w`}
-                  sizes="55vw"
+                  sizes="50vw"
                 />
                 <img
                   src={`/images/agribridge-${scene.id}-1024.webp`}
