@@ -278,7 +278,7 @@
   justify-content: flex-end;
   gap: 4px;
   color: var(--text-subtle);
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-xs);
 }
 .lwh-farmer .lwh-message-meta svg {
@@ -355,7 +355,7 @@
 }
 .lwh-volume strong {
   color: var(--text);
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-2xl);
   font-weight: 600;
 }
