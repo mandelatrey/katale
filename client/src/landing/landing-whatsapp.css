@@ -53,8 +53,8 @@
   text-align: left;
   cursor: pointer;
   transition:
-    background-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    background-color var(--lp-dur) var(--lp-ease-out),
+    color var(--lp-dur) var(--lp-ease-out);
 }
 .lwh-audiences button svg {
   grid-row: span 2;
@@ -103,7 +103,7 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease);
+  transition: background-color var(--lp-dur) var(--lp-ease-out);
 }
 .lwh-steps button:hover {
   background: var(--surface-hover);
