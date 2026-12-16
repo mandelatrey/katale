@@ -15,9 +15,12 @@ export async function recordTurn({ phoneE164, userId, userText, replyText, handl
   ]);
 }
 
+// Reads are keyed by phone AND user: if the team moves someone to a new
+// number and the old one is reissued, the new owner never sees their chat.
+
 /** The last `turns` user/assistant pairs, oldest first. */
-export async function recentHistory(phoneE164, turns) {
-  const docs = await WhatsappMessage.find({ phoneE164 })
+export async function recentHistory({ phoneE164, userId }, turns) {
+  const docs = await WhatsappMessage.find({ phoneE164, userId })
     .sort({ createdAt: -1 })
     .limit(turns * 2)
     .select({ role: 1, text: 1, _id: 0 })
@@ -26,8 +29,8 @@ export async function recentHistory(phoneE164, turns) {
 }
 
 /** The bot's most recent reply to this number, or null. */
-export async function lastReply(phoneE164) {
-  const doc = await WhatsappMessage.findOne({ phoneE164, role: "assistant" })
+export async function lastReply({ phoneE164, userId }) {
+  const doc = await WhatsappMessage.findOne({ phoneE164, userId, role: "assistant" })
     .sort({ createdAt: -1 })
     .select({ text: 1 })
     .lean();

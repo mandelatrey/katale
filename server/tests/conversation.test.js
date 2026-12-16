@@ -18,7 +18,7 @@ describe("WhatsApp conversation log", () => {
   it("records a turn and returns it oldest first", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
     await recordTurn({ phoneE164: P, userId: uid, userText: "price of maize", replyText: "Maize: UGX 1,100/kg", handledBy: "router" });
-    expect(await recentHistory(P, 6)).toEqual([
+    expect(await recentHistory({ phoneE164: P, userId: uid }, 6)).toEqual([
       { role: "user", text: "price of maize" },
       { role: "assistant", text: "Maize: UGX 1,100/kg" },
     ]);
@@ -27,21 +27,30 @@ describe("WhatsApp conversation log", () => {
   it("keeps only the last N turns", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
     await turns(P, 4);
-    expect((await recentHistory(P, 2)).map((m) => m.text)).toEqual(["q2", "a2", "q3", "a3"]);
+    expect((await recentHistory({ phoneE164: P, userId: uid }, 2)).map((m) => m.text)).toEqual(["q2", "a2", "q3", "a3"]);
   });
 
   it("keeps phone numbers apart", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
     await turns(P, 1);
     await turns(Q, 1);
-    expect(await recentHistory(Q, 6)).toHaveLength(2);
+    expect(await recentHistory({ phoneE164: Q, userId: uid }, 6)).toHaveLength(2);
+  });
+
+  it("keeps users apart on the same phone number", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const other = new mongoose.Types.ObjectId();
+    await turns(P, 1); // recorded for uid
+    expect(await recentHistory({ phoneE164: P, userId: other }, 6)).toEqual([]);
+    expect(await lastReply({ phoneE164: P, userId: other })).toBeNull();
+    expect(await recentHistory({ phoneE164: P, userId: uid }, 6)).toHaveLength(2);
   });
 
   it("returns the newest assistant reply, or null", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
-    expect(await lastReply(P)).toBeNull();
+    expect(await lastReply({ phoneE164: P, userId: uid })).toBeNull();
     await turns(P, 2);
-    expect(await lastReply(P)).toBe("a1");
+    expect(await lastReply({ phoneE164: P, userId: uid })).toBe("a1");
   });
 
   it("deletes one number's conversation", async (ctx) => {
@@ -49,8 +58,8 @@ describe("WhatsApp conversation log", () => {
     await turns(P, 1);
     await turns(Q, 1);
     expect(await deleteConversation(P)).toBe(2);
-    expect(await recentHistory(P, 6)).toEqual([]);
-    expect(await recentHistory(Q, 6)).toHaveLength(2);
+    expect(await recentHistory({ phoneE164: P, userId: uid }, 6)).toEqual([]);
+    expect(await recentHistory({ phoneE164: Q, userId: uid }, 6)).toHaveLength(2);
   });
 
   it("records who answered", async (ctx) => {
@@ -95,7 +104,7 @@ describe("deleting a user", () => {
       .set({ Authorization: `Bearer ${signToken({ userId: String(admin._id), role: "admin" })}` });
 
     expect(res.status).toBe(200);
-    expect(await recentHistory(P, 6)).toEqual([]);
-    expect(await recentHistory(Q, 6)).toHaveLength(2);
+    expect(await recentHistory({ phoneE164: P, userId: uid }, 6)).toEqual([]);
+    expect(await recentHistory({ phoneE164: Q, userId: uid }, 6)).toHaveLength(2);
   });
 });

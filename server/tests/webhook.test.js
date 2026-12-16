@@ -13,6 +13,7 @@ import FarmerNetwork from "../models/FarmerNetwork.js";
 import { describeDbError } from "../lib/db.js";
 import WhatsappMessage from "../models/WhatsappMessage.js";
 import WhatsappUsage from "../models/WhatsappUsage.js";
+import Commodity from "../models/Commodity.js";
 import { getSessionStore } from "../whatsapp/sessions.js";
 import { offTopic } from "../whatsapp/templates.js";
 import { hasMongo } from "./setup.js";
@@ -385,6 +386,69 @@ describe("POST /api/whatsapp/webhook", () => {
     const verdict = (intent, extra = {}) => ({ intent, confidence: 0.99, onTopic: 1, needsAgent: 0.02, source: "decision", ...extra });
     const SIMPLE_PRICE = verdict("price_check");
     const AGENT = { reply: "AI answer", nextSession: { state: "ai", data: {} } };
+
+    // The simple price path only takes crops the app knows.
+    beforeEach(async () => {
+      if (hasMongo()) await Commodity.create({ key: "maize", label: "Maize" });
+    });
+
+    it.each([
+      "maize prices are too low these days",
+      "how much are you paying for my coffee?",
+      "I want to know the price for beans because I want to sell",
+    ])("sends %j to the agent: the parser's crop isn't a known commodity", async (text, ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      await User.create({ name: "Amina Farmer", phoneE164: "+256700000220", role: "farmer" });
+      decideMock.mockResolvedValue(SIMPLE_PRICE);
+      runAgentMock.mockResolvedValue(AGENT);
+
+      const sent = await deliver("+256700000220", text);
+
+      expect(sent.text).toBe("AI answer");
+      expect(runAgentMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("matches a known commodity by its label, any case", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      await Commodity.create({ key: "dry_beans", label: "Dry beans" });
+      await User.create({ name: "Amina Farmer", phoneE164: "+256700000221", role: "farmer" });
+      decideMock.mockResolvedValue(SIMPLE_PRICE);
+
+      const sent = await deliver("+256700000221", "price of Dry Beans");
+
+      expect(runAgentMock).not.toHaveBeenCalled();
+      expect(sent.text).toMatch(/No recent prices found for dry_beans/);
+    });
+
+    it("logs a voice note or other media without asking the decision model", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      await User.create({ name: "Amina Farmer", phoneE164: "+256700000222", role: "farmer" });
+      runAgentMock.mockResolvedValue(AGENT);
+
+      await deliver("+256700000222", "");
+
+      expect(decideMock).not.toHaveBeenCalled();
+      const docs = await WhatsappMessage.find({ phoneE164: "+256700000222" }).sort({ createdAt: 1 }).lean();
+      expect(docs.map((d) => [d.role, d.text])).toEqual([
+        ["user", "(media message)"],
+        ["assistant", "AI answer"],
+      ]);
+    });
+
+    it("doesn't show a number's earlier owner's conversation to a new owner", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      const old = await User.create({ name: "Old Owner", phoneE164: "+256700000223", role: "farmer" });
+      runAgentMock.mockResolvedValue(AGENT);
+      await deliver("+256700000223", "my pending payments please");
+      // The team moves the old owner to a new number; the number is reissued.
+      await User.findByIdAndUpdate(old._id, { phoneE164: "+256700000224" });
+      await User.create({ name: "New Owner", phoneE164: "+256700000223", role: "farmer" });
+
+      await deliver("+256700000223", "hello there, what can you do");
+
+      expect(runAgentMock.mock.calls[1][0].history).toEqual([]);
+      expect(decideMock.mock.calls[1][1]).toBeNull();
+    });
 
     it("answers a simple request with the router, no agent, no quota", async (ctx) => {
       if (!hasMongo()) return ctx.skip();

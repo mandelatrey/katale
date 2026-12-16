@@ -17,6 +17,7 @@ import { ensureDb, dbStatus, describeDbError } from "../lib/db.js";
 import { decideMessage, decisionEnabled, decisionModel } from "./intents/decide.js";
 import { simpleIntent } from "./intents/parse.js";
 import { recordTurn, recentHistory, lastReply } from "./conversation.js";
+import Commodity from "../models/Commodity.js";
 
 const FALLBACK_REPLY =
   "Sorry, something went wrong on our end. Please try again in a moment.";
@@ -241,7 +242,8 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
       await recordTurn({
         phoneE164: message.fromPhoneE164,
         userId: logTurn.userId,
-        userText: message.text ?? "",
+        // Voice notes, images and documents arrive without text.
+        userText: message.text?.trim() ? message.text : MEDIA_PLACEHOLDER,
         replyText: reply,
         handledBy: logTurn.handledBy ?? "router",
       });
@@ -250,6 +252,8 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
     }
   }
 }
+
+const MEDIA_PLACEHOLDER = "(media message)";
 
 function historyTurns() {
   const n = Number(process.env.WHATSAPP_AI_HISTORY_TURNS);
@@ -274,12 +278,15 @@ async function buildReply(ctx) {
   if (ctx.session?.state?.startsWith("awaiting_")) return routerReply(ctx);
 
   const phone = ctx.message.fromPhoneE164;
-  const decision = await decideMessage(text, await lastReply(phone).catch(() => null));
+  const logKey = { phoneE164: phone, userId: ctx.user._id };
+  // Nothing to judge in a voice note or image: it goes on as before.
+  const decision =
+    text && decisionEnabled() ? await decideMessage(text, await lastReply(logKey).catch(() => null)) : null;
   if (decision) {
     if (decision.intent === "unknown" && decision.onTopic < 0.5) {
       return { reply: t.offTopic(), nextSession: { state: "idle", data: {} }, handledBy: "system" };
     }
-    const intent = simpleIntent(decision, text);
+    const intent = await confirmSimple(simpleIntent(decision, text));
     if (intent) return routerReply({ ...ctx, intent });
   }
 
@@ -298,7 +305,7 @@ async function buildReply(ctx) {
   }
 
   try {
-    const history = await recentHistory(phone, historyTurns()).catch((err) => {
+    const history = await recentHistory(logKey, historyTurns()).catch((err) => {
       console.error(`[whatsapp] conversation log read failed: ${err.message}`);
       return [];
     });
@@ -308,6 +315,29 @@ async function buildReply(ctx) {
     console.error(`[whatsapp] AI agent failed, falling back to keyword router: ${err.message}`);
     // Start the router fresh; the conversation itself is in the log.
     return routerReply({ ...ctx, session: null }, { aiFailed: true });
+  }
+}
+
+/**
+ * The keyword parser captures the rest of a sentence as the crop ("maize
+ * prices are too low these days" → "are too low these days"), so a price
+ * check only takes the simple path for a crop the app knows, by key or label.
+ * The crop is passed on as its key, which is what prices are stored under.
+ */
+async function confirmSimple(intent) {
+  if (intent?.kind !== "price_check") return intent;
+  const name = intent.args.commodity.trim().toLowerCase();
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  try {
+    const known = await Commodity.findOne({
+      $or: [{ key: name.replace(/\s+/g, "_") }, { label: new RegExp(`^${escaped}$`, "i") }],
+    })
+      .select({ key: 1 })
+      .lean();
+    return known ? { ...intent, args: { ...intent.args, commodity: known.key } } : null;
+  } catch (err) {
+    console.error(`[whatsapp] commodity check failed, using the agent: ${err.message}`);
+    return null;
   }
 }
 

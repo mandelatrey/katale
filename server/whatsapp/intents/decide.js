@@ -6,7 +6,7 @@
 // parser does that. Any failure returns null and the caller falls back.
 //
 //   OPENROUTER_DECISION_MODEL  default nvidia/nemotron-3.5-decision-8b
-//   WHATSAPP_AI_CLASSIFIER=0   turns the decision step off
+//   WHATSAPP_AI_CLASSIFIER=0   turns the decision step off (so does WHATSAPP_AI_MIDDLEWARE=0)
 
 import { INTENT_CRITERIA } from "./classify.js";
 
@@ -38,9 +38,13 @@ export function decisionModel() {
   return process.env.OPENROUTER_DECISION_MODEL || DEFAULT_MODEL;
 }
 
-/** Whether the decision step may run (key present, not turned off). */
+/** Whether the decision step may run: key present, and neither it nor the AI turned off. */
 export function decisionEnabled() {
-  return Boolean(process.env.OPENROUTER_API_KEY) && process.env.WHATSAPP_AI_CLASSIFIER !== "0";
+  return (
+    Boolean(process.env.OPENROUTER_API_KEY) &&
+    process.env.WHATSAPP_AI_CLASSIFIER !== "0" &&
+    process.env.WHATSAPP_AI_MIDDLEWARE !== "0"
+  );
 }
 
 /**

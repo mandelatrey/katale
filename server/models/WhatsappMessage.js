@@ -15,7 +15,7 @@ const whatsappMessageSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now },
 });
 
-whatsappMessageSchema.index({ phoneE164: 1, createdAt: -1 });
+whatsappMessageSchema.index({ phoneE164: 1, userId: 1, createdAt: -1 });
 whatsappMessageSchema.index({ createdAt: 1 }, { expireAfterSeconds: RETENTION_SECONDS });
 
 export default mongoose.model("WhatsappMessage", whatsappMessageSchema);

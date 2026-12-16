@@ -21,6 +21,7 @@ describe("decision model client", () => {
     process.env.OPENROUTER_API_KEY = "test-key";
     delete process.env.WHATSAPP_AI_CLASSIFIER;
     delete process.env.OPENROUTER_DECISION_MODEL;
+    delete process.env.WHATSAPP_AI_MIDDLEWARE;
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
@@ -117,6 +118,15 @@ describe("decision model client", () => {
 
   it("returns null without calling out when WHATSAPP_AI_CLASSIFIER=0", async () => {
     process.env.WHATSAPP_AI_CLASSIFIER = "0";
+    const f = vi.fn();
+    vi.stubGlobal("fetch", f);
+    expect(decisionEnabled()).toBe(false);
+    expect(await decideMessage("anything", null)).toBeNull();
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("is off when the AI is turned off with WHATSAPP_AI_MIDDLEWARE=0", async () => {
+    process.env.WHATSAPP_AI_MIDDLEWARE = "0";
     const f = vi.fn();
     vi.stubGlobal("fetch", f);
     expect(decisionEnabled()).toBe(false);
