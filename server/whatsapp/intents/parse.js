@@ -1,4 +1,4 @@
-import { classifyIntent, classifyWithModel } from "./classify.js";
+import { classifyIntent } from "./classify.js";
 
 /** Parse one complete WhatsApp message. Compliance and session commands win. */
 export function parseIntent(text, session) {
@@ -21,17 +21,12 @@ export function parseIntent(text, session) {
   return { kind: classified.intent, args: extractArgs(classified.intent, raw) };
 }
 
-/** Async production path: the OpenRouter classifier when configured, deterministic rules otherwise. */
+/**
+ * Async entry used by the router. The decision model now runs before the
+ * router (see whatsapp/index.js), so this is the keyword rules only.
+ */
 export async function parseIntentAsync(text, session) {
-  const raw = (text ?? "").trim();
-  // Preserve all session and compliance precedence from the synchronous path.
-  if (!raw || session?.state || exactCommand(raw)) return parseIntent(raw, session);
-  // The keyword rules are precise where they match, so they still get a say
-  // when the model fails or is unsure.
-  const model = await classifyWithModel(raw, session?.state);
-  const classified = model && model.intent !== "unknown" ? model : classifyIntent(raw);
-  if (classified.intent === "unknown") return { kind: "unknown" };
-  return { kind: classified.intent, args: extractArgs(classified.intent, raw) };
+  return parseIntent(text, session);
 }
 
 function exactCommand(text) {
