@@ -205,7 +205,56 @@ describe("runAgent", () => {
     // Results reach the model already readable, without Mongo internals.
     expect(toolMsgs[1].content).toContain("UGX 4,500/kg");
     expect(toolMsgs[1].content).not.toMatch(/__v|"_id"/);
-    expect(result.nextSession.history.at(-1)).toEqual({ role: "assistant", text: "Rice at Nakasero: UGX 4,500/kg." });
+  });
+
+  it("sends ctx.history to the model before the new message", async () => {
+    scriptOpenRouter([{ content: "Hello." }]);
+    const history = [
+      { role: "user", text: "price of maize" },
+      { role: "assistant", text: "Maize: UGX 1,100/kg" },
+    ];
+    await runAgent({ message: { text: "and beans?" }, session: null, history, ...ctxFor(user("farmer")) });
+    const msgs = requests[0].messages;
+    expect(msgs.slice(1, 3)).toEqual([
+      { role: "user", content: "price of maize" },
+      { role: "assistant", content: "Maize: UGX 1,100/kg" },
+    ]);
+    expect(msgs.at(-1)).toEqual({ role: "user", content: "and beans?" });
+  });
+
+  it("ignores history left in the session", async () => {
+    scriptOpenRouter([{ content: "Hello." }]);
+    const session = { state: "ai", data: {}, history: [{ role: "user", text: "old session text" }] };
+    await runAgent({ message: { text: "hi" }, session, ...ctxFor(user("farmer")) });
+    expect(JSON.stringify(requests[0].messages)).not.toContain("old session text");
+  });
+
+  it("adds the triage note when a decision is given", async () => {
+    scriptOpenRouter([{ content: "Hello." }]);
+    const decision = { intent: "price_check", confidence: 0.83, onTopic: 1, needsAgent: 0.99, source: "decision" };
+    await runAgent({ message: { text: "compare maize in gulu and lira" }, session: null, decision, ...ctxFor(user("farmer")) });
+    expect(requests[0].messages[0].content).toContain(
+      "Triage note (a quick classifier, may be wrong): this looks like price_check, and it needs more than one lookup (comparison, history, several parts or a follow-up). Check with tools; never answer from this note alone.",
+    );
+  });
+
+  it("describes an unlisted request in the triage note", async () => {
+    scriptOpenRouter([{ content: "Hello." }]);
+    const decision = { intent: "unknown", confidence: 1, onTopic: 1, needsAgent: 0.01, source: "decision" };
+    await runAgent({ message: { text: "can you buy my maize?" }, session: null, decision, ...ctxFor(user("farmer")) });
+    expect(requests[0].messages[0].content).toContain("this looks like no single listed request. Check with tools");
+  });
+
+  it("leaves the triage note out without a decision", async () => {
+    scriptOpenRouter([{ content: "Hello." }]);
+    await runAgent({ message: { text: "hi" }, session: null, ...ctxFor(user("farmer")) });
+    expect(requests[0].messages[0].content).not.toContain("Triage note");
+  });
+
+  it("no longer returns history in nextSession", async () => {
+    scriptOpenRouter([{ content: "Hello." }]);
+    const result = await runAgent({ message: { text: "hi" }, session: null, ...ctxFor(user("farmer")) });
+    expect(result.nextSession).toEqual({ state: "ai", data: {} });
   });
 
   it("reports tool errors to the model instead of failing the turn", async () => {
@@ -271,8 +320,8 @@ describe("runAgent", () => {
     expect(result.reply).toBe("No recent bean prices.");
     expect(requests).toHaveLength(3);
     expect(requests[1].messages.at(-1).content).toMatch(/did not call a tool/);
-    // The unchecked answer never reaches the session history.
-    expect(JSON.stringify(result.nextSession.history)).not.toContain("2,100");
+    // Only the checked reply is returned, so only it reaches the log.
+    expect(result.reply).not.toContain("2,100");
   });
 
   it("looks up a record named in the message instead of trusting the history", async () => {

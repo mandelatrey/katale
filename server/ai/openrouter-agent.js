@@ -2,7 +2,7 @@
 //
 // For each inbound message the model may call the tools in ./tools.js
 // (prices, markets, payments, ...) over several rounds before writing the
-// final reply. Conversation history is kept in the WhatsApp session.
+// final reply. Conversation history comes from the WhatsApp conversation log.
 //
 // Env (all optional except the key):
 //   OPENROUTER_API_KEY          required
@@ -12,7 +12,6 @@
 //                               "openai/gpt-4o-mini,google/gemini-2.0-flash-001"
 //   WHATSAPP_AI_MAX_ITERATIONS  model rounds per message, default 6
 //   WHATSAPP_AI_MAX_TOKENS      max tokens per model call, default 1024
-//   WHATSAPP_AI_HISTORY_TURNS   user/assistant turns kept, default 6
 //   WHATSAPP_AI_TIMEOUT_MS      per-request timeout, default 20000
 //   WHATSAPP_AI_MAX_ATTEMPTS    attempts per request on 429/5xx, default 3
 
@@ -40,7 +39,6 @@ function config() {
       .filter(Boolean),
     maxIterations: envInt("WHATSAPP_AI_MAX_ITERATIONS", 6),
     maxTokens: envInt("WHATSAPP_AI_MAX_TOKENS", 1024),
-    historyTurns: envInt("WHATSAPP_AI_HISTORY_TURNS", 6),
     timeoutMs: envInt("WHATSAPP_AI_TIMEOUT_MS", 20000),
     maxAttempts: envInt("WHATSAPP_AI_MAX_ATTEMPTS", 3),
   };
@@ -48,7 +46,7 @@ function config() {
 
 /**
  * Run the agent for one inbound WhatsApp message.
- * @param {{ message: { text: string }, session?: { history?: {role: string, text: string}[] }, user: any, actor: any }} ctx
+ * @param {{ message: { text: string }, history?: {role: string, text: string}[], decision?: object, session?: object, user: any, actor: any }} ctx
  * @returns {Promise<{ reply: string, nextSession: object }>}
  */
 export async function runAgent(ctx) {
@@ -58,7 +56,8 @@ export async function runAgent(ctx) {
   }
   const cfg = config();
 
-  const history = Array.isArray(ctx.session?.history) ? ctx.session.history : [];
+  // From the 14-day conversation log (whatsapp/conversation.js), loaded by the webhook.
+  const history = Array.isArray(ctx.history) ? ctx.history : [];
   const messages = [
     { role: "system", content: buildSystemPrompt(ctx) },
     ...history.map((h) => ({
@@ -185,15 +184,10 @@ export async function runAgent(ctx) {
       ` (tools: ${toolsUsed.length ? toolsUsed.join(", ") : "none"})`,
   );
 
-  const nextHistory = [
-    ...history,
-    { role: "user", text: ctx.message.text },
-    { role: "assistant", text: finalText },
-  ].slice(-cfg.historyTurns * 2);
-
   return {
     reply: finalText,
-    nextSession: { state: "ai", data: {}, history: nextHistory },
+    // History lives in the conversation log, not the session.
+    nextSession: { state: "ai", data: {} },
   };
 }
 
