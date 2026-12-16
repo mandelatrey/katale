@@ -4,6 +4,7 @@ import User from "../models/User.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { requireRole } from "../middleware/requireRole.js";
 import { handler } from "../lib/routeAdapter.js";
+import { deleteConversation } from "../whatsapp/conversation.js";
 import { badRequest, HttpError } from "../lib/errors.js";
 
 const router = express.Router();
@@ -110,6 +111,7 @@ router.delete(
     }
     const user = await User.findByIdAndDelete(req.params.id);
     if (!user) throw new HttpError(404, "User not found");
+    await deleteConversation(user.phoneE164);
     return { deleted: true };
   })
 );
