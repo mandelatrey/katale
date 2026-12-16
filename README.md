@@ -92,7 +92,7 @@ META_GRAPH_VERSION=    # optional; current Graph API version
 
 # WhatsApp AI agent
 OPENROUTER_API_KEY=
-OPENROUTER_MODEL=            # optional; default deepseek/deepseek-chat
+OPENROUTER_MODEL=            # optional; default deepseek/deepseek-v4.1-flash
 OPENROUTER_FALLBACK_MODELS=  # optional; comma-separated
 WHATSAPP_AI_DAILY_LIMIT=     # optional; AI answers per user per day, default 20, 0 = no cap (admins never capped)
 WHATSAPP_SELF_SIGNUP=        # optional; 0 turns off sign-up on WhatsApp

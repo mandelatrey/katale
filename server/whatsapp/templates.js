@@ -83,6 +83,14 @@ export function signupStopped() {
 }
 
 /** Daily AI allowance used up; keyword commands still work. */
+/** A message the decision model judged unrelated to Agribridge. */
+export function offTopic() {
+  return (
+    `I can help with your Agribridge account, payments, statements, what we're buying and crop prices.\n\n` +
+    `Reply *HELP* to see everything.`
+  );
+}
+
 export function aiLimitReached({ limit }) {
   return [
     `You've asked ${limit} questions today, the daily limit. Questions open again tomorrow.`,

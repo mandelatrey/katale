@@ -9,6 +9,10 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import mongoose from "mongoose";
 import { afterAll, afterEach, beforeAll } from "vitest";
 
+// The WhatsApp intent classifier calls OpenRouter whenever a key is set.
+// Tests never reach the network: keep it off unless a test turns it on.
+process.env.WHATSAPP_AI_CLASSIFIER = "0";
+
 let mongod;
 globalThis.__MONGO_READY = false;
 

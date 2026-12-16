@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import mongoose from "mongoose";
 import { formatReply } from "../whatsapp/formatter.js";
-import { parseIntent } from "../whatsapp/intents/parse.js";
+import { parseIntent, simpleIntent } from "../whatsapp/intents/parse.js";
 import { classifyIntent } from "../whatsapp/intents/classify.js";
 import { route } from "../whatsapp/router.js";
 import {
@@ -352,3 +352,56 @@ describe("whatsapp session store", () => {
 
 // Keep mongoose reference alive so the import isn't tree-shaken.
 void mongoose;
+
+describe("simpleIntent", () => {
+  const d = (intent, extra = {}) => ({ intent, confidence: 0.99, onTopic: 1, needsAgent: 0.02, source: "decision", ...extra });
+
+  it("takes a clear single request", () => {
+    expect(simpleIntent(d("price_check"), "how much is maize in gulu")).toEqual({
+      kind: "price_check",
+      args: { commodity: "maize", market: "gulu" },
+    });
+  });
+
+  it("rejects a follow-up with nothing to extract", () => {
+    expect(simpleIntent(d("price_check"), "and beans?")).toBeNull();
+  });
+
+  it("rejects when the agent is needed", () => {
+    expect(simpleIntent(d("price_check", { needsAgent: 0.9 }), "compare maize prices in gulu and lira")).toBeNull();
+  });
+
+  it("rejects below the confidence floor", () => {
+    expect(simpleIntent(d("cancel_transaction", { confidence: 0.9 }), "cancel TXN-00029")).toBeNull();
+  });
+
+  it("takes a cancel with a reference above the floor", () => {
+    expect(simpleIntent(d("cancel_transaction"), "cancel TXN-00029")).toEqual({
+      kind: "cancel_transaction",
+      args: { ref: "TXN-00029" },
+    });
+  });
+
+  it("rejects intents the router can't answer", () => {
+    expect(simpleIntent(d("create_transaction"), "sell 600kg maize")).toBeNull();
+  });
+
+  it("rejects unknown", () => {
+    expect(simpleIntent(d("unknown"), "hello there")).toBeNull();
+  });
+
+  it("takes intents with no required args", () => {
+    expect(simpleIntent(d("latest_statement"), "whats my balance")).toEqual({ kind: "latest_statement", args: undefined });
+  });
+
+  it("route() uses a given intent instead of parsing", async () => {
+    const r = await route({
+      message: { fromPhoneE164: "+256700000001", text: "gibberish" },
+      user: null,
+      session: null,
+      actor: { userId: null, source: "whatsapp" },
+      intent: { kind: "help" },
+    });
+    expect(r.kind).toBe("help");
+  });
+});
