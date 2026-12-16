@@ -14,6 +14,9 @@ import { handleSignup, selfSignupEnabled } from "./signup.js";
 import { aiDailyLimit, claimAiMessage } from "./quota.js";
 import * as t from "./templates.js";
 import { ensureDb, dbStatus, describeDbError } from "../lib/db.js";
+import { decideMessage, decisionEnabled, decisionModel } from "./intents/decide.js";
+import { simpleIntent } from "./intents/parse.js";
+import { recordTurn, recentHistory, lastReply } from "./conversation.js";
 
 const FALLBACK_REPLY =
   "Sorry, something went wrong on our end. Please try again in a moment.";
@@ -81,7 +84,14 @@ const router = express.Router();
 router.get("/health", async (_req, res) => {
   // Configuration and connectivity only — never key values or the DB URI.
   const db = await dbStatus();
-  res.json({ status: db.error ? "degraded" : "ok", webhook: "whatsapp", implemented: true, db, ai: aiStatus() });
+  res.json({
+    status: db.error ? "degraded" : "ok",
+    webhook: "whatsapp",
+    implemented: true,
+    db,
+    ai: aiStatus(),
+    decision: { enabled: decisionEnabled(), model: decisionModel() },
+  });
 });
 
 router.get("/webhook", (req, res) => {
@@ -179,6 +189,8 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
 
   let reply = FALLBACK_REPLY;
   let nextSession;
+  // Set only for registered, unblocked senders: their turns go in the log.
+  let logTurn = null;
 
   try {
     const user = await User.findOne({ phoneE164: message.fromPhoneE164 });
@@ -196,7 +208,9 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
     } else {
       const session = await getSessionStore().load(message.fromPhoneE164);
       const actor = { userId: user._id.toString(), role: user.role, source: "whatsapp" };
-      ({ reply, nextSession } = await buildReply({ message, user, session, actor }));
+      let handledBy;
+      ({ reply, nextSession, handledBy } = await buildReply({ message, user, session, actor }));
+      logTurn = { userId: user._id, handledBy };
     }
   } catch (err) {
     console.error(`[whatsapp] handler error for ${message.messageId}: ${err?.message}`, err);
@@ -218,16 +232,55 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
     );
   } catch (err) {
     console.error("[whatsapp] sendOutbound failed:", err);
+    return;
+  }
+
+  // After the reply is sent, so the log can never delay or block it.
+  if (logTurn) {
+    try {
+      await recordTurn({
+        phoneE164: message.fromPhoneE164,
+        userId: logTurn.userId,
+        userText: message.text ?? "",
+        replyText: reply,
+        handledBy: logTurn.handledBy ?? "router",
+      });
+    } catch (err) {
+      console.error(`[whatsapp] conversation log write failed for ${message.messageId}: ${err.message}`);
+    }
   }
 }
 
-/** Registered sender: the tool-using agent, with the keyword router as fallback. */
+function historyTurns() {
+  const n = Number(process.env.WHATSAPP_AI_HISTORY_TURNS);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 6;
+}
+
+/**
+ * Registered sender. Fixed commands first; then the decision model decides:
+ * simple requests get the keyword router's fixed reply, off-topic messages a
+ * fixed notice, everything else the AI agent with the verdict and history.
+ * @returns {Promise<{ reply: string, nextSession?: object, handledBy: "router" | "agent" | "system" }>}
+ */
 async function buildReply(ctx) {
   const text = ctx.message.text?.trim() ?? "";
   if (COMPLIANCE_COMMAND.test(text)) return routerReply({ ...ctx, session: null });
   if (MENU_COMMAND.test(text)) {
     const { reply } = await routerReply({ ...ctx, session: null });
-    return { reply, nextSession: undefined };
+    return { reply, nextSession: undefined, handledBy: "router" };
+  }
+  // Mid-way through a router question ("Which commodity?"): the router
+  // reads the answer.
+  if (ctx.session?.state?.startsWith("awaiting_")) return routerReply(ctx);
+
+  const phone = ctx.message.fromPhoneE164;
+  const decision = await decideMessage(text, await lastReply(phone).catch(() => null));
+  if (decision) {
+    if (decision.intent === "unknown" && decision.onTopic < 0.5) {
+      return { reply: t.offTopic(), nextSession: { state: "idle", data: {} }, handledBy: "system" };
+    }
+    const intent = simpleIntent(decision, text);
+    if (intent) return routerReply({ ...ctx, intent });
   }
 
   const ai = aiStatus();
@@ -239,16 +292,21 @@ async function buildReply(ctx) {
   const quota = await claimAiMessage(ctx.user);
   if (!quota.allowed) {
     console.log(
-      `[whatsapp] ${maskPhone(ctx.message.fromPhoneE164)} is over the daily AI limit (${quota.used}/${quota.limit}); keyword router only`,
+      `[whatsapp] ${maskPhone(phone)} is over the daily AI limit (${quota.used}/${quota.limit}); keyword router only`,
     );
     return overLimitReply(ctx, quota.limit);
   }
 
   try {
-    return await runAgent(ctx);
+    const history = await recentHistory(phone, historyTurns()).catch((err) => {
+      console.error(`[whatsapp] conversation log read failed: ${err.message}`);
+      return [];
+    });
+    const result = await runAgent({ ...ctx, history, ...(decision ? { decision } : {}) });
+    return { ...result, handledBy: "agent" };
   } catch (err) {
     console.error(`[whatsapp] AI agent failed, falling back to keyword router: ${err.message}`);
-    // The agent's session only holds chat history; start the router fresh.
+    // Start the router fresh; the conversation itself is in the log.
     return routerReply({ ...ctx, session: null }, { aiFailed: true });
   }
 }
@@ -258,7 +316,7 @@ async function buildReply(ctx) {
 async function overLimitReply(ctx, limit) {
   const result = await route(ctx);
   const reply = result.kind === "unknown" ? t.aiLimitReached({ limit }) : formatReply(result);
-  return { reply, nextSession: result.nextSession };
+  return { reply, nextSession: result.nextSession, handledBy: "router" };
 }
 
 async function routerReply(ctx, { aiFailed = false } = {}) {
@@ -267,7 +325,7 @@ async function routerReply(ctx, { aiFailed = false } = {}) {
   // "didn't catch that" would blame them for our failure.
   const result =
     aiFailed && actionResult.kind === "unknown" ? { ...actionResult, kind: "ai_unavailable" } : actionResult;
-  return { reply: formatReply(result), nextSession: actionResult.nextSession };
+  return { reply: formatReply(result), nextSession: actionResult.nextSession, handledBy: "router" };
 }
 
 export default router;
