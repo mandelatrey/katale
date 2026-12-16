@@ -38,7 +38,7 @@ export function classifyIntent(text) {
   };
 }
 
-const JEV_INTENT_CRITERIA = {
+const INTENT_CRITERIA = {
   price_check: "Checking current commodity prices, optionally for a named market.",
   nearby_markets: "Finding markets close to the user or where to buy or sell produce.",
   list_pending_payments: "Viewing pending or unpaid payments.",
@@ -48,55 +48,86 @@ const JEV_INTENT_CRITERIA = {
   none: "None of these, unclear, casual conversation, or insufficient information.",
 };
 
+const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+const TIMEOUT_MS = 2500;
+
+const CLASSIFIER_PROMPT = [
+  "You classify one WhatsApp message sent to Agribridge, an agricultural trading service in Uganda.",
+  "Pick the single intent that matches what the sender is trying to do:",
+  ...Object.entries(INTENT_CRITERIA).map(([intent, meaning]) => `- ${intent}: ${meaning}`),
+  "Choose none when the message is not covered or is unclear.",
+  "Do not extract names, numbers or ids; only classify.",
+  'Answer with JSON only: {"intent": "<one intent above>", "confidence": <0 to 1>}',
+].join("\n");
+
+/** Whether the model classifier may run (key present, not turned off). */
+export function modelClassifierEnabled() {
+  return Boolean(process.env.OPENROUTER_API_KEY) && process.env.WHATSAPP_AI_CLASSIFIER !== "0";
+}
+
 /**
- * Jev System One adapter. It asks atomic typed questions in one request; it
- * never asks Jev to extract IDs, commodities, coordinates, or execute work.
+ * OpenRouter classifier. Asks a model which supported command a free-form
+ * message is; it never extracts ids, commodities or coordinates and never
+ * executes anything. Returns null on any failure so the caller uses the
+ * keyword rules instead. The registry's confidence floors still apply.
  */
-export async function classifyWithJev(text, sessionState) {
-  const apiKey = process.env.TYPESAFE_API_KEY;
-  if (!apiKey) return null;
+export async function classifyWithModel(text, sessionState) {
+  if (!modelClassifierEnabled()) return null;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2500);
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const response = await fetch("https://api.typesafe.ai/v1/systemone", {
+    const headers = {
+      Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+      "Content-Type": "application/json",
+    };
+    if (process.env.OPENROUTER_SITE_URL) headers["HTTP-Referer"] = process.env.OPENROUTER_SITE_URL;
+    if (process.env.OPENROUTER_SITE_NAME) headers["X-Title"] = process.env.OPENROUTER_SITE_NAME;
+    const response = await fetch(OPENROUTER_URL, {
       method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      headers,
       signal: controller.signal,
       body: JSON.stringify({
-        state: { message: text, session_state: sessionState ?? "idle" },
-        model: process.env.JEV_MODEL || "jev-latest",
-        questions: {
-          intent: {
-            type: "choice",
-            instructions: "What is the user trying to do in `message`? Choose none when the request is not covered or is unclear.",
-            criteria: JEV_INTENT_CRITERIA,
-          },
-          asks_for_location: {
-            type: "noul",
-            instructions: "Does `message` ask to find a market near the user or require the user's location?",
-          },
-          requests_write: {
-            type: "noul",
-            instructions: "Does `message` request creation, cancellation, or another change to a record?",
-          },
-        },
+        model: process.env.OPENROUTER_CLASSIFIER_MODEL || process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat",
+        temperature: 0,
+        max_tokens: 60,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: CLASSIFIER_PROMPT },
+          { role: "user", content: `Conversation state: ${sessionState ?? "idle"}\nMessage: ${text}` },
+        ],
       }),
     });
-    if (!response.ok) throw new Error(`Jev HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const body = await response.json();
-    const answer = body?.answers?.intent;
-    if (!answer?.choice || typeof answer.confidence !== "number") throw new Error("Jev returned an invalid intent answer");
+    const answer = parseAnswer(body?.choices?.[0]?.message?.content);
+    if (!answer) throw new Error("model returned an invalid intent answer");
+    const intent = answer.intent === "none" ? "unknown" : answer.intent;
+    const floor = INTENT_REGISTRY[intent]?.minConfidence ?? 0;
     return {
-      intent: answer.choice === "none" ? "unknown" : answer.choice,
+      intent: answer.confidence >= floor ? intent : "unknown",
       confidence: answer.confidence,
-      alternatives: Object.entries(answer.probabilities ?? {}).filter(([intent]) => intent !== answer.choice).map(([intent, confidence]) => ({ intent, confidence })),
-      source: "jev",
-      signals: { asksForLocation: body.answers?.asks_for_location?.noul, requestsWrite: body.answers?.requests_write?.noul },
+      alternatives: [],
+      source: "openrouter",
     };
   } catch (err) {
-    console.warn(`[whatsapp] Jev classification failed; using rules: ${err.message}`);
+    console.warn(`[whatsapp] model classification failed; using rules: ${err.message}`);
     return null;
   } finally {
     clearTimeout(timer);
   }
+}
+
+function parseAnswer(content) {
+  if (typeof content !== "string") return null;
+  const json = content.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, "");
+  let parsed;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  const { intent, confidence } = parsed ?? {};
+  if (!(intent in INTENT_CRITERIA)) return null;
+  if (typeof confidence !== "number" || confidence < 0 || confidence > 1) return null;
+  return { intent, confidence };
 }
