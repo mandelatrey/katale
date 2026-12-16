@@ -266,6 +266,12 @@ describe("POST /api/whatsapp/webhook", () => {
     expect(sent.text).not.toMatch(/didn't catch that/);
   });
 
+  it("reports the default agent model on /health", async () => {
+    delete process.env.OPENROUTER_MODEL;
+    const res = await request(makeApp()).get("/api/whatsapp/health");
+    expect(res.body.ai.model).toBe("deepseek/deepseek-v4.1-flash");
+  });
+
   it("reports on /health why the AI is off, without secrets", async () => {
     delete process.env.OPENROUTER_API_KEY;
     const res = await request(makeApp()).get("/api/whatsapp/health");

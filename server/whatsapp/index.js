@@ -72,7 +72,7 @@ export function aiStatus() {
     enabled: true,
     dailyLimit: aiDailyLimit() || null,
     selfSignup: selfSignupEnabled(),
-    model: process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat",
+    model: process.env.OPENROUTER_MODEL || "deepseek/deepseek-v4.1-flash",
     fallbackModels: (process.env.OPENROUTER_FALLBACK_MODELS || "")
       .split(",")
       .map((m) => m.trim())

@@ -289,6 +289,13 @@ describe("runAgent", () => {
     expect(requests[0].messages[0].content).toMatch(/Read-only on WhatsApp/);
   });
 
+  it("uses DeepSeek V4.1 Flash when OPENROUTER_MODEL is not set", async () => {
+    vi.stubEnv("OPENROUTER_MODEL", "");
+    scriptOpenRouter([{ content: "Hello." }]);
+    await runAgent({ message: { text: "hi" }, session: null, ...ctxFor(user("farmer")) });
+    expect(requests[0].model).toBe("deepseek/deepseek-v4.1-flash");
+  });
+
   it("asks OpenRouter for tool-capable providers and the configured fallback models", async () => {
     vi.stubEnv("OPENROUTER_MODEL", "main/model");
     vi.stubEnv("OPENROUTER_FALLBACK_MODELS", "backup/one, backup/two");

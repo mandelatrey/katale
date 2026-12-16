@@ -6,7 +6,7 @@
 //
 // Env (all optional except the key):
 //   OPENROUTER_API_KEY          required
-//   OPENROUTER_MODEL            default "deepseek/deepseek-chat"; must support tool calling
+//   OPENROUTER_MODEL            default "deepseek/deepseek-v4.1-flash"; must support tool calling
 //   OPENROUTER_FALLBACK_MODELS  comma-separated models OpenRouter tries if the
 //                               main one errors or is unavailable, e.g.
 //                               "openai/gpt-4o-mini,google/gemini-2.0-flash-001"
@@ -22,7 +22,7 @@ import { toWhatsAppText } from "../whatsapp/textFormat.js";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const TOOL_RESULT_CHAR_CAP = 15000;
-const DEFAULT_MODEL = "deepseek/deepseek-chat";
+const DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash";
 
 function envInt(name, fallback) {
   const n = Number(process.env[name]);
