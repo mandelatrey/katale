@@ -1,4 +1,5 @@
 import { classifyIntent } from "./classify.js";
+import { INTENT_REGISTRY } from "./registry.js";
 
 /** Parse one complete WhatsApp message. Compliance and session commands win. */
 export function parseIntent(text, session) {
@@ -29,6 +30,23 @@ export async function parseIntentAsync(text, session) {
   return parseIntent(text, session);
 }
 
+/**
+ * A decision-model verdict → the intent the keyword router should answer, or
+ * null when the AI agent should. Only for confident, single requests the
+ * router implements, and only when the parser finds every required argument
+ * in the text itself (so "and beans?" goes to the agent, which has history).
+ * @param {{ intent: string, confidence: number, needsAgent: number }} decision
+ * @param {string} text
+ */
+export function simpleIntent(decision, text) {
+  const entry = INTENT_REGISTRY[decision?.intent];
+  if (!entry?.routerHandles) return null;
+  if (decision.confidence < entry.minConfidence || decision.needsAgent >= 0.5) return null;
+  const args = extractArgs(decision.intent, (text ?? "").trim());
+  if ((entry.required ?? []).some((key) => args?.[key] == null)) return null;
+  return { kind: decision.intent, args };
+}
+
 function exactCommand(text) {
   if (/^stop\s*$/i.test(text)) return { kind: "opt_out" };
   if (/^start\s*$/i.test(text)) return { kind: "opt_in" };
@@ -39,7 +57,7 @@ function exactCommand(text) {
   return null;
 }
 
-function extractArgs(intent, text) {
+export function extractArgs(intent, text) {
   switch (intent) {
     case "price_check": {
       const args = {};
