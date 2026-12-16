@@ -434,7 +434,7 @@ describe("POST /api/whatsapp/webhook", () => {
       await deliver("+256700000222", "");
 
       expect(decideMock).not.toHaveBeenCalled();
-      const docs = await WhatsappMessage.find({ phoneE164: "+256700000222" }).sort({ createdAt: 1 }).lean();
+      const docs = await WhatsappMessage.find({ phoneE164: "+256700000222" }).sort({ createdAt: 1, _id: 1 }).lean();
       expect(docs.map((d) => [d.role, d.text])).toEqual([
         ["user", "(media message)"],
         ["assistant", "AI answer"],
@@ -550,7 +550,7 @@ describe("POST /api/whatsapp/webhook", () => {
       runAgentMock.mockResolvedValue(AGENT);
       await deliver("+256700000208", "where is maize cheapest this month?");
 
-      const docs = await WhatsappMessage.find({ phoneE164: "+256700000208" }).sort({ createdAt: 1 }).lean();
+      const docs = await WhatsappMessage.find({ phoneE164: "+256700000208" }).sort({ createdAt: 1, _id: 1 }).lean();
       expect(docs.map((d) => [d.role, d.text, d.handledBy])).toEqual([
         ["user", "price of maize", "router"],
         ["assistant", first.text, "router"],

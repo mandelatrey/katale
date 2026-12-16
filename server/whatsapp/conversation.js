@@ -7,11 +7,12 @@ import WhatsappMessage from "../models/WhatsappMessage.js";
 
 /** Write one user message and the reply to it. */
 export async function recordTurn({ phoneE164, userId, userText, replyText, handledBy }) {
-  const now = Date.now();
+  const createdAt = new Date(Date.now());
+  // One timestamp for the pair; reads break ties on _id, which insertMany
+  // assigns in array order, so the reply always sorts after the question.
   await WhatsappMessage.insertMany([
-    { phoneE164, userId, role: "user", text: userText, handledBy, createdAt: new Date(now) },
-    // 1 ms later so the pair always sorts user-then-assistant.
-    { phoneE164, userId, role: "assistant", text: replyText, handledBy, createdAt: new Date(now + 1) },
+    { phoneE164, userId, role: "user", text: userText, handledBy, createdAt },
+    { phoneE164, userId, role: "assistant", text: replyText, handledBy, createdAt },
   ]);
 }
 
@@ -21,7 +22,7 @@ export async function recordTurn({ phoneE164, userId, userText, replyText, handl
 /** The last `turns` user/assistant pairs, oldest first. */
 export async function recentHistory({ phoneE164, userId }, turns) {
   const docs = await WhatsappMessage.find({ phoneE164, userId })
-    .sort({ createdAt: -1 })
+    .sort({ createdAt: -1, _id: -1 })
     .limit(turns * 2)
     .select({ role: 1, text: 1, _id: 0 })
     .lean();
@@ -31,7 +32,7 @@ export async function recentHistory({ phoneE164, userId }, turns) {
 /** The bot's most recent reply to this number, or null. */
 export async function lastReply({ phoneE164, userId }) {
   const doc = await WhatsappMessage.findOne({ phoneE164, userId, role: "assistant" })
-    .sort({ createdAt: -1 })
+    .sort({ createdAt: -1, _id: -1 })
     .select({ text: 1 })
     .lean();
   return doc?.text ?? null;

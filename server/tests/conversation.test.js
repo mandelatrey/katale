@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import mongoose from "mongoose";
 import WhatsappMessage from "../models/WhatsappMessage.js";
 import { recordTurn, recentHistory, lastReply, deleteConversation } from "../whatsapp/conversation.js";
@@ -28,6 +28,18 @@ describe("WhatsApp conversation log", () => {
     if (!hasMongo()) return ctx.skip();
     await turns(P, 4);
     expect((await recentHistory({ phoneE164: P, userId: uid }, 2)).map((m) => m.text)).toEqual(["q2", "a2", "q3", "a3"]);
+  });
+
+  it("keeps turn order when turns are written in the same millisecond", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
+    try {
+      await turns(P, 4);
+    } finally {
+      now.mockRestore();
+    }
+    expect((await recentHistory({ phoneE164: P, userId: uid }, 2)).map((m) => m.text)).toEqual(["q2", "a2", "q3", "a3"]);
+    expect(await lastReply({ phoneE164: P, userId: uid })).toBe("a3");
   });
 
   it("keeps phone numbers apart", async (ctx) => {
@@ -65,7 +77,7 @@ describe("WhatsApp conversation log", () => {
   it("records who answered", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
     await recordTurn({ phoneE164: P, userId: uid, userText: "hi", replyText: "hello", handledBy: "agent" });
-    const docs = await WhatsappMessage.find({ phoneE164: P }).sort({ createdAt: 1 }).lean();
+    const docs = await WhatsappMessage.find({ phoneE164: P }).sort({ createdAt: 1, _id: 1 }).lean();
     expect(docs.map((d) => [d.role, d.handledBy, d.userId.toString()])).toEqual([
       ["user", "agent", uid.toString()],
       ["assistant", "agent", uid.toString()],
