@@ -13,7 +13,6 @@
     "whatsapp:simulate": "node scripts/simulateWhatsapp.js"
   },
   "dependencies": {
-    "@google/generative-ai": "^0.24.0",
     "@vercel/functions": "^3.12.1",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",

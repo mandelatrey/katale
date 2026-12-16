@@ -1,6 +1,5 @@
-// Thin wrapper over the Twilio Verify REST API (WhatsApp channel).
-// We use fetch directly to match the style of ./twilio.js and avoid pulling in
-// the Twilio SDK.
+// Thin wrapper over the Twilio Verify REST API (WhatsApp channel), used for
+// website login codes. Plain fetch, so the Twilio SDK isn't needed.
 //
 // Env required:
 //   TWILIO_ACCOUNT_SID          — account credentials
