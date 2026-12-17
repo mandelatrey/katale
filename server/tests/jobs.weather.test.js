@@ -52,8 +52,9 @@ describe("weather job", () => {
     expect(run.status).toBe("done");
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const url = fetchImpl.mock.calls[0][0];
-    expect(url).toContain("latitude=0.8,-0.3");
-    expect(url).toContain("longitude=32.5,31.7");
+    const q = new URL(url).searchParams;
+    const pairs = q.get("latitude").split(",").map((lat, i) => `${lat},${q.get("longitude").split(",")[i]}`);
+    expect(pairs.sort()).toEqual(["-0.3,31.7", "0.8,32.5"]);
     const recs = await IntelRecord.find({ topic: "weather" }).lean();
     expect(recs.map((r) => r.place).sort()).toEqual(["-0.3,31.7", "0.8,32.5"]);
     for (const r of recs) {
