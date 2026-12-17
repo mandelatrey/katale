@@ -1,7 +1,7 @@
 # Farm Intel Feed — Design
 
 Date: 2026-12-17
-Status: Draft for approval
+Status: Draft for approval (review questions answered)
 
 ## Intent
 
@@ -255,6 +255,25 @@ existing permissions model; coordinators see their linked networks only).
 - Crop → inputs map contents (seeded, editable later).
 - Dashboard visual layout, following `.impeccable.md`.
 
-## Open questions
+## Decisions from review (user, 2026-12-17)
 
-(To be filled after the builder check.)
+1. **Alert recipients.** Coordinators can send their network members a WhatsApp
+   invite (Meta template); a member who replies *YES* gets a farmer `User`
+   (linked by phone, `messagingConsent` recorded with the invite copy) and is
+   opted in. Their crops come from their network(s). Self-sign-up farmers are
+   also recipients. Members who never reply get nothing.
+2. **Crops for self-sign-up farmers.** New `User.crops` (commodity keys). Sign-up
+   gets a final step: "What do you grow? e.g. *maize, beans*". Existing farmers
+   without crops are asked once, the first time they ask about prices. A farmer
+   with no crops gets weather alerts only.
+3. **Scope and price region.** v1 is **Uganda only**, UGX only. A farmer's crop
+   price is the **nearest market with a current price** for that crop (uses the
+   existing `Market` 2dsphere index); price-move and 8-week-average rules compare
+   that market's own series. Fertilizer prices are **national** (only level the
+   source reports). `Place` keeps a `country` field so other countries can be
+   added later.
+4. **Coordinator price reports.** Go live immediately in answers and on the
+   dashboard, labelled "reported by a coordinator". They **do not trigger
+   alerts** until corroborated: a second report for the same item and district
+   within ±15 % inside 14 days, or a staff member confirms it on the dashboard
+   (a confirm button on the report row, no separate review screen).
