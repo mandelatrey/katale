@@ -1,0 +1,172 @@
+import User from "../models/User.js";
+import Commodity from "../models/Commodity.js";
+import Input from "../models/Input.js";
+import AlertLog from "../models/AlertLog.js";
+import { INTEL_CONFIG } from "../intel/config.js";
+import { farmerProfile } from "../intel/profiles.js";
+import { latestRecord, isFresh } from "../intel/store.js";
+import { priceFor } from "../intel/prices.js";
+import { evaluateAlerts } from "../intel/rules.js";
+import { formatNumber } from "../intel/format.js";
+import { metaProvider } from "../whatsapp/providers/meta.js";
+import { maskPhone } from "../whatsapp/log.js";
+import { intelAlertParams, weeklyIntelParams } from "../whatsapp/templates.js";
+
+const BATCH = 50;
+const EAT_OFFSET_MS = 3 * 60 * 60 * 1000;
+const ALERT_TEMPLATE = "agribridge_farm_update";
+const WEEKLY_TEMPLATE = "agribridge_weekly_summary";
+
+const eatDay = (ms) => new Date(ms + EAT_OFFSET_MS).toISOString().slice(0, 10);
+const isMondayEat = (ms) => new Date(ms + EAT_OFFSET_MS).getUTCDay() === 1;
+
+// Recipient criteria, also re-checked on a fresh read right before sending.
+const RECIPIENT = {
+  role: "farmer",
+  active: true,
+  blocked: { $ne: true },
+  "messagingConsent.optedIn": true,
+};
+const isRecipient = (u) =>
+  !!u && u.role === "farmer" && u.active === true && u.blocked !== true && u.messagingConsent?.optedIn === true && !!u.phoneE164;
+
+async function fresh(item, topic, place, now) {
+  const p = await priceFor({ item, place, topic, now });
+  return p && p.fresh !== false ? p : null;
+}
+
+function weeklySummary(cropPrices, forecast) {
+  const parts = cropPrices.slice(0, 3).map((p) => {
+    const where = p.market?.name ? `at ${p.market.name}` : "nationally";
+    return `${p.label} ${formatNumber(p.price)}/${p.unit} ${where}`;
+  });
+  if (forecast?.days?.length) {
+    const rain = forecast.days.reduce((s, d) => s + (Number(d.rainMm) || 0), 0);
+    parts.push(`Rain next 7 days: ${formatNumber(Math.round(rain))} mm`);
+  }
+  return parts.join(" · ");
+}
+
+export const alertsJob = {
+  name: "alerts",
+  async step(cursor, { now = () => Date.now(), deps = {} } = {}) {
+    const send = deps.send ?? ((msg) => metaProvider.sendTemplate(msg));
+    const cap = deps.dailySendCap ?? INTEL_CONFIG.dailySendCap;
+    const nowMs = now();
+    const nowDate = new Date(nowMs);
+    const day = eatDay(nowMs);
+    const monday = isMondayEat(nowMs);
+
+    const filter = { ...RECIPIENT };
+    if (cursor?.lastUserId) filter._id = { $gt: cursor.lastUserId };
+    const batch = await User.find(filter).sort({ _id: 1 }).limit(BATCH).select("_id").lean();
+    if (!batch.length) return { cursor, done: true, counts: { users: 0, sent: 0, weekly: 0, skipped: 0 } };
+
+    const [commodities, inputs] = await Promise.all([Commodity.find().lean(), Input.find().lean()]);
+    const labels = new Map([...commodities, ...inputs].map((x) => [x.key, x.label]));
+    let sentToday = await AlertLog.countDocuments({ day });
+
+    const counts = { users: 0, sent: 0, weekly: 0, skipped: 0 };
+    const errors = [];
+    let capped = 0;
+
+    // Insert the log first (the unique index is the guard), then send.
+    // Returns "sent" | "duplicate" | "capped" | "failed".
+    async function deliver({ user, kind, name, params, lines }) {
+      if (sentToday >= cap) return "capped";
+      try {
+        await AlertLog.create({ user: user._id, day, kind, sentAt: nowDate, lines });
+      } catch (err) {
+        if (err?.code === 11000) return "duplicate";
+        throw err;
+      }
+      try {
+        await send({ to: user.phoneE164, name, params });
+      } catch (err) {
+        await AlertLog.deleteOne({ user: user._id, day, kind }); // let a later run retry
+        errors.push(`${maskPhone(user.phoneE164)}: ${err?.message ?? err}`);
+        return "failed";
+      }
+      sentToday += 1;
+      return "sent";
+    }
+
+    for (const { _id } of batch) {
+      counts.users += 1;
+      const user = await User.findById(_id).lean(); // STOP/block may have happened since the batch was read
+      if (!isRecipient(user)) {
+        counts.skipped += 1;
+        continue;
+      }
+
+      const profile = await farmerProfile(user, { commodities, fetchImpl: deps.fetchImpl, now: nowDate });
+      const placeName = (profile.place?.district ?? user.location ?? "your area").replace(/\s+/g, " ").trim() || "your area";
+
+      let forecast = null;
+      if (profile.place?.cellId) {
+        const rec = await latestRecord({ topic: "weather", place: profile.place.cellId });
+        if (isFresh(rec, nowDate)) forecast = rec.payload;
+      }
+
+      const cropPrices = [];
+      const cropPriceByKey = new Map();
+      for (const crop of profile.crops) {
+        const p = await fresh(crop, "crop_price", profile.place, nowDate);
+        if (!p) continue;
+        const withLabel = { ...p, label: labels.get(crop) };
+        cropPrices.push(withLabel);
+        cropPriceByKey.set(crop, withLabel);
+      }
+      const prices = [...cropPrices];
+      for (const input of profile.inputs) {
+        const p = await fresh(input, "input_price", profile.place, nowDate);
+        if (p) prices.push({ ...p, label: labels.get(input) });
+      }
+      const nearHarvest = [];
+      for (const h of profile.nearHarvest) {
+        let price = cropPriceByKey.get(h.crop);
+        if (!price) {
+          const p = await fresh(h.crop, "crop_price", profile.place, nowDate);
+          price = p ? { ...p, label: labels.get(h.crop) } : null;
+        }
+        if (price) nearHarvest.push({ crop: h.crop, readyDate: h.readyDate, price, label: labels.get(h.crop) });
+      }
+
+      const alerts = evaluateAlerts({ forecast, prices, nearHarvest, today: nowDate });
+      const summary = monday && user.intelPrefs?.weekly ? weeklySummary(cropPrices, forecast) : "";
+
+      const outcomes = [];
+      if (alerts.length) {
+        outcomes.push(
+          await deliver({
+            user,
+            kind: "alert",
+            name: ALERT_TEMPLATE,
+            params: intelAlertParams({ placeName, alerts }),
+            lines: alerts.map((a) => a.line),
+          }),
+        );
+      }
+      if (summary) {
+        outcomes.push(
+          await deliver({
+            user,
+            kind: "weekly",
+            name: WEEKLY_TEMPLATE,
+            params: weeklyIntelParams({ placeName, summary }),
+            lines: [summary],
+          }),
+        );
+        if (outcomes.at(-1) === "sent") counts.weekly += 1;
+      }
+      if (alerts.length && outcomes[0] === "sent") counts.sent += 1;
+      if (outcomes.includes("capped")) capped += 1;
+      if (!outcomes.includes("sent") && !outcomes.includes("capped")) counts.skipped += 1;
+    }
+
+    if (capped) counts.capped = capped;
+    const last = batch[batch.length - 1]._id;
+    const done = batch.length < BATCH || capped > 0;
+    return { cursor: { lastUserId: String(last) }, done, counts, errors };
+  },
+};

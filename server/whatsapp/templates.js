@@ -255,3 +255,15 @@ export function transactionRecord({ qty, crop, grade, buyer, amount, order_ref, 
     `Keep this message as your receipt.`,
   ].join("\n");
 }
+
+// ── Farm intel (Meta templates; parameters must be single-line) ─────────────
+
+/** Params for `agribridge_farm_update`: {{1}} place, {{2}} alert lines. */
+export function intelAlertParams({ placeName, alerts }) {
+  return [placeName, alerts.map((a) => a.line).join(" · ")];
+}
+
+/** Params for `agribridge_weekly_summary`: {{1}} place, {{2}} one-line summary. */
+export function weeklyIntelParams({ placeName, summary }) {
+  return [placeName, summary];
+}
