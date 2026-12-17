@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "node index.js",
-    "dev:webhook": "PORT=3002 node index.js",
+    "dev:webhook": "JOBS_SCHEDULER=off PORT=3002 node index.js",
+    "job": "node scripts/runJob.js",
     "seed": "node seed.js",
     "seed:inputs": "node seedInputs.js",
     "test": "vitest run",

@@ -11,7 +11,7 @@ const jobRunSchema = new mongoose.Schema(
     counts: mongoose.Schema.Types.Mixed,
     errors: [String],
   },
-  { minimize: false },
+  { minimize: false, suppressReservedKeysWarning: true },
 );
 
 jobRunSchema.index({ job: 1, startedAt: -1 });

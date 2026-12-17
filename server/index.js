@@ -15,6 +15,8 @@ import authRoutes from "./routes/auth.js";
 import userRoutes from "./routes/users.js";
 import commodityRoutes from "./routes/commodities.js";
 import farmerNetworkRoutes from "./routes/farmerNetworks.js";
+import jobsRoutes from "./routes/jobs.js";
+import { startLocalScheduler } from "./jobs/scheduler.js";
 import { ensureDb, describeDbError } from "./lib/db.js";
 
 const app = express();
@@ -38,6 +40,9 @@ app.use(async (req, res, next) => {
     res.status(503).json({ error: "Database temporarily unavailable" });
   }
 });
+
+// Cron-triggered jobs: guarded by CRON_SECRET inside the router.
+app.use("/api/jobs", jobsRoutes);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
@@ -90,5 +95,11 @@ startServer(PORT);
 ensureDb().catch((err) => {
   console.error("[mongo] warmup failed:", describeDbError(err));
 });
+
+// Local-only timer for testing jobs without Vercel Cron. `npm run dev` starts
+// the server twice, so dev:webhook sets JOBS_SCHEDULER=off.
+if (process.env.JOBS_EVERY && process.env.JOBS_SCHEDULER !== "off" && process.env.NODE_ENV !== "production") {
+  startLocalScheduler(process.env.JOBS_EVERY);
+}
 
 export default app;

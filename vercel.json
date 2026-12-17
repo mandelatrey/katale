@@ -26,5 +26,10 @@
       "src": "/(.*)",
       "dest": "client/index.html"
     }
+  ],
+  "crons": [
+    { "path": "/api/jobs/weather", "schedule": "0 2 * * *" },
+    { "path": "/api/jobs/prices", "schedule": "0 3 * * 1" },
+    { "path": "/api/jobs/alerts", "schedule": "30 3 * * *" }
   ]
 }
