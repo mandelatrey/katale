@@ -3,6 +3,10 @@
 import express from "express";
 import { waitUntil } from "@vercel/functions";
 import User from "../models/User.js";
+import Commodity from "../models/Commodity.js";
+import { classifyIntent } from "./intents/classify.js";
+import { parseCrops, isBareCropList } from "../intel/crops.js";
+import { labelFor } from "../intel/rules.js";
 import { route } from "./router.js";
 import { getSessionStore } from "./sessions.js";
 import { formatReply } from "./formatter.js";
@@ -29,7 +33,7 @@ export const NOT_REGISTERED_REPLY =
 
 // Opt-out / opt-in. Always handled by the keyword router, never by the
 // model, and without the session so an AI conversation can't swallow them.
-const COMPLIANCE_COMMAND = /^(stop|start)\s*$/i;
+const COMPLIANCE_COMMAND = /^(stop|start|less|weekly)\s*$/i;
 
 // Menu keywords and a bare greeting get the same fixed answer every time,
 // straight from the router: no AI call, no cost, and it works when the AI
@@ -221,8 +225,40 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
   }
 }
 
-/** Registered sender: the tool-using agent, with the keyword router as fallback. */
+const CROPS_NUDGE = "\n\nTell me what you grow (e.g. *maize, beans*) and I'll send price alerts for it.";
+
+/**
+ * Crops: a farmer we have already asked who answers with just a crop list gets
+ * it saved (no AI); a farmer with no crops who asks a price question is asked
+ * once what they grow.
+ */
 async function buildReply(ctx) {
+  const { user } = ctx;
+  const text = ctx.message.text?.trim() ?? "";
+  const isFarmer = user.role === "farmer";
+  const noCrops = !user.crops?.length;
+
+  if (isFarmer && noCrops && user.cropsAskedAt) {
+    const commodities = await Commodity.find().lean();
+    if (isBareCropList(text, commodities)) {
+      const crops = parseCrops(text, commodities);
+      await User.updateOne({ _id: user._id }, { $set: { crops } });
+      const labels = crops.map((key) => commodities.find((c) => c.key === key)?.label ?? labelFor({ item: key }));
+      return { reply: t.cropsSaved({ crops: labels }), nextSession: undefined };
+    }
+  }
+
+  const result = await buildAnswer(ctx);
+
+  if (isFarmer && noCrops && !user.cropsAskedAt && classifyIntent(text).intent === "price_check") {
+    await User.updateOne({ _id: user._id }, { $set: { cropsAskedAt: new Date() } });
+    return { ...result, reply: result.reply + CROPS_NUDGE };
+  }
+  return result;
+}
+
+/** Registered sender: the tool-using agent, with the keyword router as fallback. */
+async function buildAnswer(ctx) {
   const text = ctx.message.text?.trim() ?? "";
   if (COMPLIANCE_COMMAND.test(text)) return routerReply({ ...ctx, session: null });
   if (MENU_COMMAND.test(text)) {

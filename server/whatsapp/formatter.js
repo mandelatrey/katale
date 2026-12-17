@@ -35,6 +35,9 @@ export function formatReply(result) {
     case "less_notifications":
       return "Got it — we'll send fewer updates. Reply *STOP* to pause entirely, *HELP* for everything else.";
 
+    case "intel_weekly_on":
+      return t.intelWeeklyOn();
+
     case "more_info":
       return "Reply *PRICE* for prices, *STOCK* for what we're buying now, or *HELP* for everything else.";
 

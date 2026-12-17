@@ -68,6 +68,23 @@ export function signupAskConsentAgain() {
   return `Please reply *YES* for price updates and alerts, or *NO* to skip them.`;
 }
 
+export function signupAskCrops() {
+  return `What do you grow? For example *maize, beans*.\nReply *SKIP* if you'd rather not say.`;
+}
+
+export function signupAskCropsAgain() {
+  return `Please list crops like *maize, beans*, or reply *SKIP*.`;
+}
+
+/** `crops` are display labels. */
+export function cropsSaved({ crops }) {
+  return `Saved: ${crops.join(", ")}. You'll get price alerts for these.`;
+}
+
+export function intelWeeklyOn() {
+  return `Done. You'll get a weekly summary for your crops every Monday.\nReply *LESS* to stop it.`;
+}
+
 export function signupComplete({ first_name, optedIn, networks = [] }) {
   const lines = [`You're set up, *${first_name}*.`];
   if (networks.length) {

@@ -35,6 +35,7 @@ function exactCommand(text) {
   if (/^stop\s*$/i.test(text)) return { kind: "opt_out" };
   if (/^start\s*$/i.test(text)) return { kind: "opt_in" };
   if (/^less\s*$/i.test(text)) return { kind: "less_notifications" };
+  if (/^weekly\s*$/i.test(text)) return { kind: "intel_weekly_on" };
   if (/^more\s*$/i.test(text)) return { kind: "more_info" };
   if (/^stock\s*$/i.test(text)) return { kind: "list_stock" };
   if (/^(help|menu|\?|commands?)\b/i.test(text) || /^(hi|hello|hey|yo|sup|hallo|habari)\b/i.test(text)) return { kind: "help" };

@@ -5,6 +5,7 @@ export const INTENT_REGISTRY = {
   opt_in: { risk: "system", minConfidence: 1 },
   opt_out: { risk: "system", minConfidence: 1 },
   less_notifications: { risk: "system", minConfidence: 1 },
+  intel_weekly_on: { risk: "system", minConfidence: 1 },
   more_info: { risk: "system", minConfidence: 1 },
   list_stock: { risk: "read", minConfidence: 1 },
   price_check: { risk: "read", minConfidence: 0.6, required: ["commodity"] },

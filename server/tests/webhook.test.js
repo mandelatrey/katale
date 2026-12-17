@@ -9,6 +9,7 @@ import express from "express";
 import request from "supertest";
 import mongoose from "mongoose";
 import User from "../models/User.js";
+import Commodity from "../models/Commodity.js";
 import FarmerNetwork from "../models/FarmerNetwork.js";
 import { describeDbError } from "../lib/db.js";
 import { hasMongo } from "./setup.js";
@@ -84,9 +85,10 @@ describe("POST /api/whatsapp/webhook", () => {
   });
 
   describe("self sign-up", () => {
-    it("signs up an unknown number as a farmer over three questions, without the AI", async (ctx) => {
+    it("signs up an unknown number as a farmer over four questions, without the AI", async (ctx) => {
       if (!hasMongo()) return ctx.skip();
       const phone = "+256700000090";
+      await Commodity.updateOne({ key: "maize" }, { $set: { label: "Maize" } }, { upsert: true });
 
       const welcome = await deliver(phone, "price of rice");
       expect(welcome.text).toMatch(/Welcome to \*Agribridge\*/);
@@ -99,7 +101,11 @@ describe("POST /api/whatsapp/webhook", () => {
       const consent = await deliver(phone, "Masaka");
       expect(consent.text).toMatch(/Reply \*YES\* or \*NO\*/);
 
-      const done = await deliver(phone, "Yes");
+      const crops = await deliver(phone, "Yes");
+      expect(crops.text).toMatch(/What do you grow\?/);
+      expect(await User.findOne({ phoneE164: phone })).toBeNull();
+
+      const done = await deliver(phone, "Maize");
       expect(done.text).toMatch(/^You're set up, \*Sarah\*\./);
       expect(done.text).toMatch(/We'll send you price updates/);
 
@@ -110,6 +116,7 @@ describe("POST /api/whatsapp/webhook", () => {
         location: "Masaka",
         phoneVerified: true,
         signupChannel: "whatsapp",
+        crops: ["maize"],
         active: true,
         blocked: false,
       });
@@ -132,7 +139,8 @@ describe("POST /api/whatsapp/webhook", () => {
       expect((await deliver(phone, "help")).text).toMatch(/type the name of your district/);
       await deliver(phone, "Gulu district");
       expect((await deliver(phone, "maybe")).text).toMatch(/Please reply \*YES\*/);
-      const done = await deliver(phone, "no");
+      expect((await deliver(phone, "no")).text).toMatch(/What do you grow\?/);
+      const done = await deliver(phone, "skip");
       expect(done.text).toMatch(/We won't send you updates/);
 
       const user = await User.findOne({ phoneE164: phone });
@@ -165,7 +173,8 @@ describe("POST /api/whatsapp/webhook", () => {
       await deliver(phone, "hi");
       await deliver(phone, "Grace Atim");
       await deliver(phone, "Kyotera");
-      const done = await deliver(phone, "yes");
+      await deliver(phone, "yes");
+      const done = await deliver(phone, "skip");
       expect(done.text).toMatch(/You're listed with \*Kyotera Coffee Growers\*\./);
     });
   });
@@ -218,7 +227,7 @@ describe("POST /api/whatsapp/webhook", () => {
 
   it("answers registered users with the AI agent", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
-    const farmer = await User.create({ name: "Amina Farmer", phoneE164: "+256700000010", role: "farmer" });
+    const farmer = await User.create({ name: "Amina Farmer", phoneE164: "+256700000010", role: "farmer", crops: ["rice"] });
     runAgentMock.mockResolvedValue({ reply: "Rice is UGX 4,500/kg.", nextSession: { state: "ai", data: {}, history: [] } });
 
     const sent = await deliver("+256700000010", "price of rice");

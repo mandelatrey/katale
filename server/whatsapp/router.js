@@ -66,7 +66,12 @@ export async function route(ctx) {
         return await handleOptIn(user, actor);
 
       case "less_notifications":
+        if (user) await User.updateOne({ _id: user._id }, { $set: { "intelPrefs.weekly": false } });
         return { kind: "less_notifications", nextSession: IDLE };
+
+      case "intel_weekly_on":
+        if (user) await User.updateOne({ _id: user._id }, { $set: { "intelPrefs.weekly": true } });
+        return { kind: "intel_weekly_on", nextSession: IDLE };
 
       case "more_info":
         return { kind: "more_info", nextSession: IDLE };
