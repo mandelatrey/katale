@@ -55,6 +55,7 @@ export async function runJob(
       const result = await job.step(run.cursor ?? null, { now, deps });
       run.cursor = result.cursor ?? null;
       run.counts = mergeCounts(run.counts, result.counts);
+      if (result.errors?.length) run.errors.push(...result.errors); // non-fatal, e.g. one adapter failed
       run.markModified("cursor");
       run.markModified("counts");
       if (result.done) {

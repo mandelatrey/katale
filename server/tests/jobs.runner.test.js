@@ -89,6 +89,13 @@ describe("runJob", () => {
     expect(run.finishedAt).toBeInstanceOf(Date);
   });
 
+  it("records non-fatal step errors without failing the run", async () => {
+    const job = { name: "soft", step: async () => ({ done: true, errors: ["adapter: down"] }) };
+    const run = await runJob("soft", { deps: { jobs: { soft: job } } });
+    expect(run.status).toBe("done");
+    expect(run.errors).toEqual(["adapter: down"]);
+  });
+
   it("throws unknown_job for a name that is not registered", async () => {
     await expect(runJob("nope", { deps: { jobs: {} } })).rejects.toMatchObject({ code: "unknown_job" });
     await expect(runJob("constructor", { deps: { jobs: {} } })).rejects.toMatchObject({ code: "unknown_job" });
