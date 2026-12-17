@@ -43,6 +43,7 @@ import {
   ownTransactionFilter,
   ownsTransaction,
 } from "./access.js";
+import { weatherAnswer, priceAnswer } from "../intel/answers.js";
 
 const OBJECT_ID_PATTERN = "^[a-fA-F0-9]{24}$";
 const TXN_ID_DESCRIPTION =
@@ -542,6 +543,39 @@ const TOOLS = [
       input_schema: { type: "object", properties: {} },
     },
     handler: (_input, ctx) => getInsights({}, ctx.actor),
+  },
+  {
+    definition: {
+      name: "get_weather_forecast",
+      description:
+        "7-day rain and temperature forecast for a place in Uganda (rain mm, chance of rain, min/max temp). " +
+        "Omit place to use the farmer's own location. Result includes asOf and source. If it returns " +
+        "place_unknown, ask the user which place they mean.",
+      input_schema: {
+        type: "object",
+        properties: { place: { type: "string", description: "Village, town or district, e.g. Luwero." } },
+      },
+    },
+    handler: (input, ctx) => weatherAnswer({ place: input.place, user: ctx.user }),
+  },
+
+  {
+    definition: {
+      name: "get_stored_prices",
+      description:
+        "Latest stored price for a crop OR a farm input (fertilizer, pesticide, seed) near a place, e.g. maize, " +
+        "beans, DAP, urea. Reads gathered data, never live. Result includes asOf and source, and marks " +
+        "coordinator reports. If it returns not_available, the request is recorded for the next update.",
+      input_schema: {
+        type: "object",
+        properties: {
+          item: { type: "string", description: "Crop or input name, e.g. maize, DAP." },
+          place: { type: "string", description: "Village, town or district. Defaults to the farmer's location." },
+        },
+        required: ["item"],
+      },
+    },
+    handler: (input, ctx) => priceAnswer({ item: input.item, place: input.place, user: ctx.user }),
   },
 ];
 
