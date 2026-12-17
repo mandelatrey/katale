@@ -9,6 +9,7 @@ import { farmerProfile } from "./profiles.js";
 import { priceFor } from "./prices.js";
 import { formatNumber } from "./format.js";
 import { getForecastForCell } from "../jobs/weather.js";
+import { latestRecord, isFresh } from "./store.js";
 import { fmtDate } from "../ai/present.js";
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -28,7 +29,14 @@ export async function weatherAnswer({ place, user }, { fetchImpl = globalThis.fe
   const { resolved, text } = await placeFor({ place, user }, { fetchImpl, now });
   if (!resolved?.cellId) return { status: "place_unknown", place: text };
 
-  const record = await getForecastForCell(resolved.cellId, { fetchImpl, now: () => now.getTime() });
+  let record;
+  try {
+    record = await getForecastForCell(resolved.cellId, { fetchImpl, now: () => now.getTime() });
+  } catch {
+    // Live fetch failed: fall back to whatever is stored, and say how old it is.
+    record = await latestRecord({ topic: "weather", item: null, place: resolved.cellId });
+    if (!record) return { status: "not_available", place: placeName(resolved) ?? text };
+  }
   const asOfDate = record.observedAt || record.fetchedAt;
   return {
     place: placeName(resolved) ?? text,
@@ -36,6 +44,7 @@ export async function weatherAnswer({ place, user }, { fetchImpl = globalThis.fe
     asOfIso: new Date(asOfDate).toISOString(),
     source: record.source,
     origin: record.origin,
+    fresh: isFresh(record, now),
     days: (record.payload?.days ?? []).slice(0, 7).map((d) => ({
       date: d.date,
       rainMm: round(d.rainMm),
@@ -59,9 +68,11 @@ async function resolveItem(text) {
 }
 
 async function recordRequest({ topic, item, place }) {
-  const filter = { topic, item, place, servedAt: null };
-  if (await IntelRequest.exists(filter)) return;
-  await IntelRequest.create({ topic, item, place });
+  await IntelRequest.findOneAndUpdate(
+    { topic, item, place, servedAt: null },
+    { $setOnInsert: { topic, item, place, requestedAt: new Date() } },
+    { upsert: true },
+  );
 }
 
 function priceText(p) {
@@ -71,13 +82,14 @@ function priceText(p) {
 
 export async function priceAnswer({ item, place, user }, { fetchImpl = globalThis.fetch, now = new Date() } = {}) {
   const { resolved, text } = await placeFor({ place, user }, { fetchImpl, now });
+  if (text && !resolved) return { status: "place_unknown", place: text };
   const requestPlace = resolved?.cellId ?? resolved?.district ?? null;
   const found = await resolveItem(item);
-  const found_ = found
+  const match = found
     ? await priceFor({ item: found.key, place: resolved, topic: found.topic, now })
     : null;
 
-  if (!found_) {
+  if (!match) {
     const topic = found?.topic ?? "crop_price";
     const itemKey = found?.key ?? String(item ?? "").trim().toLowerCase();
     await recordRequest({ topic, item: itemKey, place: requestPlace });
@@ -85,17 +97,17 @@ export async function priceAnswer({ item, place, user }, { fetchImpl = globalThi
   }
 
   return {
-    item: found_.item,
+    item: match.item,
     label: found.label,
-    price: priceText(found_),
-    priceType: found_.priceType,
-    market: found_.market?.name ?? "national",
-    asOf: fmtDate(found_.asOf),
-    asOfIso: new Date(found_.asOf).toISOString(),
-    source: found_.source,
-    reported: found_.reported,
-    corroborated: found_.corroborated,
-    changePct: found_.changePct == null ? null : Math.round(found_.changePct),
-    fresh: found_.fresh,
+    price: priceText(match),
+    priceType: match.priceType,
+    market: match.market?.name ?? "national",
+    asOf: fmtDate(match.asOf),
+    asOfIso: new Date(match.asOf).toISOString(),
+    source: match.source,
+    reported: match.reported,
+    corroborated: match.corroborated,
+    changePct: match.changePct == null ? null : Math.round(match.changePct),
+    fresh: match.fresh,
   };
 }

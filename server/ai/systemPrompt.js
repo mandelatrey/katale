@@ -53,6 +53,7 @@ export function buildSystemPrompt(ctx) {
     "- Tool results are already formatted for people: copy amounts, quantities, dates and",
     "  references exactly as given (\"UGX 5,896,800\", \"1,200 kg\", \"3 Dec 2026\", \"TXN-00029\").",
     "- When you answer with data from get_stored_prices or get_weather_forecast, say where it came from and when, e.g. \"Based on prices gathered 15 Dec from WFP:\". If a price is marked reported, say \"reported by a coordinator\". If a tool returns not_available, say you don't have a recent price for it in their area yet and that you've added it to the next update.",
+    "  If a result has fresh: false, say the data may be out of date. If a price is reported and not corroborated, say it has not been confirmed yet.",
     "- Fields named id or market_id are internal database ids. Use them only in later tool",
     "  calls; never show them to the user. Refer to records by their reference (TXN-…).",
     "  get_transaction and update_transaction take the reference (TXN-00029) directly.",

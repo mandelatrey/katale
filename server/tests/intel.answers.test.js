@@ -70,7 +70,36 @@ describe("weatherAnswer", () => {
   });
 });
 
+describe("weatherAnswer when the live fetch fails", () => {
+  const down = async () => ({ ok: false, status: 503 });
+  it("returns the stale stored forecast with fresh false", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    await seedPlaces({ luwero: "0.8,32.5" });
+    await weatherRec(new Date(NOW.getTime() - 3 * DAY), new Date(NOW.getTime() - 2 * DAY));
+    const out = await weatherAnswer({ place: "Luwero" }, { fetchImpl: down, now: NOW });
+    expect(out).toMatchObject({ fresh: false, asOf: "14 Dec 2026", origin: "scheduled" });
+    expect(out.days.length).toBeGreaterThan(0);
+  });
+  it("returns not_available when nothing is stored", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    await seedPlaces({ luwero: "0.8,32.5" });
+    expect(await weatherAnswer({ place: "Luwero" }, { fetchImpl: down, now: NOW })).toEqual({
+      status: "not_available", place: "luwero",
+    });
+  });
+});
+
 describe("priceAnswer", () => {
+  it("returns place_unknown for unresolvable place text before any lookup", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    await Commodity.create({ key: "maize", label: "Maize" });
+    const down = async () => ({ ok: false, status: 500 });
+    expect(await priceAnswer({ item: "maize", place: "Nowhereville" }, { fetchImpl: down, now: NOW })).toEqual({
+      status: "place_unknown", place: "Nowhereville",
+    });
+    expect(await IntelRequest.countDocuments()).toBe(0);
+  });
+
   it("records one request for an item with no records, and never fetches", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
     await Commodity.create({ key: "maize", label: "Maize" });
