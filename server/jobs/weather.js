@@ -6,14 +6,14 @@ import { BATCH_SIZE, fetchForecasts, forecastUrl } from "../intel/sources/openMe
 const SOURCE = "Open-Meteo";
 
 function weatherRecords(cells, forecasts, observedAt) {
-  const byId = new Map(cells.map((c) => [c.id, c]));
+  const sourceUrl = forecastUrl(cells); // the actual batch request
   return forecasts.map((f) => ({
     topic: "weather",
     item: null,
     place: f.id,
     payload: { days: f.days },
     source: SOURCE,
-    sourceUrl: forecastUrl([byId.get(f.id)]),
+    sourceUrl,
     observedAt,
   }));
 }
@@ -26,7 +26,7 @@ export const weatherJob = {
     let state = cursor;
     if (!state) {
       const demand = await buildDemand({ fetchImpl });
-      state = { cells: [...demand.cells].map(([id, { lat, lng }]) => ({ id, lat, lng })), i: 0 };
+      state = { cells: [...demand.cells.keys()].map((id) => ({ id, ...cellCenter(id) })), i: 0 };
     }
     if (state.i >= state.cells.length) {
       await pruneWeather(new Date(now()));

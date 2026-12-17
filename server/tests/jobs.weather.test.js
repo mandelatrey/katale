@@ -66,6 +66,37 @@ describe("weather job", () => {
     }
   });
 
+  it("fetches at the cell centre, not the raw geocoded point, with sourceUrl the batch URL", async () => {
+    await seedPlaces({ luwero: "0.84,32.46" }); // cell 0.8,32.5
+    await Commodity.create([{ key: "maize", label: "Maize" }]);
+    await User.create(farmer("+256700000002", { location: "Luwero", crops: ["maize"] }));
+    const fetchImpl = vi.fn(okJson(fixture[0]));
+    await runJob("weather", { deps: { fetchImpl } });
+    const url = fetchImpl.mock.calls[0][0];
+    expect(url).toContain("latitude=0.8&");
+    expect(url).toContain("longitude=32.5&");
+    const rec = await IntelRecord.findOne({ topic: "weather" }).lean();
+    expect(rec.sourceUrl).toBe(url);
+  });
+
+  it("splits more than 50 cells into two steps and keeps batch 1 when batch 2 fails", async () => {
+    const cells = Array.from({ length: 51 }, (_, k) => ({ id: `1.0,${30 + k}.0`, lat: 1, lng: 30 + k }));
+    let calls = 0;
+    const fetchImpl = vi.fn(async (url) => {
+      calls += 1;
+      if (calls === 2) return { ok: false, status: 503 };
+      const n = new URL(url).searchParams.get("latitude").split(",").length;
+      return { ok: true, status: 200, json: async () => Array.from({ length: n }, () => fixture[0]) };
+    });
+    const first = await weatherJob.step({ cells, i: 0 }, { deps: { fetchImpl } });
+    expect(first.done).toBe(false);
+    expect(first.cursor.i).toBe(50);
+    expect(await IntelRecord.countDocuments({ topic: "weather" })).toBe(50);
+    await expect(weatherJob.step(first.cursor, { deps: { fetchImpl } })).rejects.toThrow(/503/);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(await IntelRecord.countDocuments({ topic: "weather" })).toBe(50);
+  });
+
   it("empty demand finishes with zero cells and no fetch", async () => {
     const fetchImpl = vi.fn();
     const run = await runJob("weather", { deps: { fetchImpl } });
