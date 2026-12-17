@@ -2,6 +2,7 @@ import JobRun from "../models/JobRun.js";
 import { JOBS } from "./index.js";
 
 const DEFAULT_BUDGET_MS = 8000;
+const MIN_STALE_MS = 60_000;
 
 function startOfUtcDay(ms) {
   const d = new Date(ms);
@@ -26,7 +27,8 @@ export async function runJob(
   name,
   { budgetMs = Number(process.env.JOB_TIME_BUDGET_MS) || DEFAULT_BUDGET_MS, now = () => Date.now(), deps = {} } = {},
 ) {
-  const job = (deps.jobs ?? JOBS)[name];
+  const registry = deps.jobs ?? JOBS;
+  const job = Object.hasOwn(registry, name) ? registry[name] : undefined;
   if (!job) {
     const err = new Error(`Unknown job: ${name}`);
     err.code = "unknown_job";
@@ -34,13 +36,19 @@ export async function runJob(
   }
 
   const began = now();
+  // Resume today's partial run, or a "running" one whose heartbeat went stale
+  // (the invocation was killed mid-chunk). A fresh "running" run belongs to a
+  // live invocation: hand it back untouched so two calls never double-process.
+  const staleMs = Math.max(2 * budgetMs, MIN_STALE_MS);
   let run = await JobRun.findOne({
     job: name,
-    status: "partial",
+    status: { $in: ["partial", "running"] },
     startedAt: { $gte: startOfUtcDay(began) },
   }).sort({ startedAt: -1 });
+  if (run?.status === "running" && began - (run.updatedAt ?? run.startedAt).getTime() < staleMs) return run;
   if (run) run.status = "running";
   else run = new JobRun({ job: name, startedAt: new Date(began), status: "running", counts: {}, errors: [] });
+  await run.save(); // heartbeat: marks this invocation as live
 
   try {
     for (;;) {

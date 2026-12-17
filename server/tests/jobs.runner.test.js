@@ -61,6 +61,26 @@ describe("runJob", () => {
     expect(run.cursor).toEqual({ n: 1 });
   });
 
+  it("resumes a stale running run from its cursor", async () => {
+    const deps = { jobs: { noop: threeChunkJob() } };
+    const stuck = await JobRun.create({ job: "noop", status: "running", cursor: { n: 1 }, counts: { chunks: 1 } });
+    await JobRun.collection.updateOne({ _id: stuck._id }, { $set: { updatedAt: new Date(Date.now() - 5 * 60_000) } });
+    const run = await runJob("noop", { budgetMs: 5000, deps });
+    expect(String(run._id)).toBe(String(stuck._id));
+    expect(run.status).toBe("done");
+    expect(run.counts).toEqual({ chunks: 3 });
+    expect(await JobRun.countDocuments({ job: "noop" })).toBe(1);
+  });
+
+  it("returns a fresh running run untouched without stepping", async () => {
+    const step = vi.fn(async () => ({ done: true }));
+    const live = await JobRun.create({ job: "noop", status: "running", cursor: { n: 1 } });
+    const run = await runJob("noop", { budgetMs: 5000, deps: { jobs: { noop: { name: "noop", step } } } });
+    expect(String(run._id)).toBe(String(live._id));
+    expect(run.status).toBe("running");
+    expect(step).not.toHaveBeenCalled();
+  });
+
   it("records a thrown error as failed without rethrowing", async () => {
     const job = { name: "boom", step: async () => { throw new Error("source exploded"); } };
     const run = await runJob("boom", { deps: { jobs: { boom: job } } });
@@ -71,6 +91,8 @@ describe("runJob", () => {
 
   it("throws unknown_job for a name that is not registered", async () => {
     await expect(runJob("nope", { deps: { jobs: {} } })).rejects.toMatchObject({ code: "unknown_job" });
+    await expect(runJob("constructor", { deps: { jobs: {} } })).rejects.toMatchObject({ code: "unknown_job" });
+    expect(await JobRun.countDocuments({})).toBe(0);
   });
 });
 
@@ -124,6 +146,7 @@ describe("GET /api/jobs/:name", () => {
   it("404 for an unknown job", async () => {
     const { app } = makeApp();
     expect((await request(app).get("/api/jobs/unknown").set(auth)).status).toBe(404);
+    expect((await request(app).get("/api/jobs/constructor").set(auth)).status).toBe(404);
   });
 
   it("a partial result at hop 0 schedules one self-fetch to ?hop=1 with the secret", async () => {

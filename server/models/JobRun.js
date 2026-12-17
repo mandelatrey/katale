@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 
 // One execution of a scheduled job. `cursor` lets a time-budgeted run resume.
+// `updatedAt` is the heartbeat: a "running" run that stops updating was killed.
 const jobRunSchema = new mongoose.Schema(
   {
     job: { type: String, required: true },
@@ -11,7 +12,7 @@ const jobRunSchema = new mongoose.Schema(
     counts: mongoose.Schema.Types.Mixed,
     errors: [String],
   },
-  { minimize: false, suppressReservedKeysWarning: true },
+  { minimize: false, suppressReservedKeysWarning: true, timestamps: { createdAt: false, updatedAt: true } },
 );
 
 jobRunSchema.index({ job: 1, startedAt: -1 });
