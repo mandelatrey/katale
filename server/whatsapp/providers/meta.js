@@ -146,8 +146,8 @@ export const metaProvider = {
    */
   async sendTemplate({ to, name, params, lang = process.env.META_TEMPLATE_LANG || "en" }) {
     for (const p of params) {
-      if (typeof p !== "string" || p.trim() === "") throw new Error("Template parameter must be a non-empty string");
-      if (/[\n\t]/.test(p)) throw new Error("Template parameter must not contain newlines or tabs");
+      if (typeof p !== "string" || p.trim() === "") throw invalidParams("Template parameter must be a non-empty string");
+      if (/[\n\t]/.test(p)) throw invalidParams("Template parameter must not contain newlines or tabs");
     }
     const phoneNumberId = process.env.META_PHONE_NUMBER_ID;
     const accessToken = process.env.META_ACCESS_TOKEN;
@@ -174,10 +174,15 @@ export const metaProvider = {
     if (!response.ok) {
       const errorBody = await response.text();
       console.error("[meta] sendTemplate failed:", response.status, errorBody);
-      throw new Error(`Meta API error: ${response.status}`);
+      throw Object.assign(new Error(`Meta API error: ${response.status}`), { status: response.status });
     }
   },
 };
+
+/** Thrown before any request is made, so the message definitely was not sent. */
+function invalidParams(message) {
+  return Object.assign(new Error(message), { code: "invalid_params" });
+}
 
 /** Media URLs from Meta need the bearer token to download. */
 async function fetchMediaUrl(mediaId) {

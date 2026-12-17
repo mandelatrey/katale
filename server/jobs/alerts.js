@@ -6,7 +6,7 @@ import { INTEL_CONFIG } from "../intel/config.js";
 import { farmerProfile } from "../intel/profiles.js";
 import { latestRecord, isFresh } from "../intel/store.js";
 import { priceFor } from "../intel/prices.js";
-import { evaluateAlerts } from "../intel/rules.js";
+import { evaluateAlerts, labelFor } from "../intel/rules.js";
 import { formatNumber } from "../intel/format.js";
 import { metaProvider } from "../whatsapp/providers/meta.js";
 import { maskPhone } from "../whatsapp/log.js";
@@ -18,6 +18,13 @@ const ALERT_TEMPLATE = "agribridge_farm_update";
 const WEEKLY_TEMPLATE = "agribridge_weekly_summary";
 
 const eatDay = (ms) => new Date(ms + EAT_OFFSET_MS).toISOString().slice(0, 10);
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const eatShortDate = (value) => {
+  const d = new Date(new Date(value).getTime() + EAT_OFFSET_MS);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+};
+// Delivery is certain not to have happened: validation failed before fetch, or Meta answered 4xx.
+const definitelyNotDelivered = (err) => err?.code === "invalid_params" || (err?.status >= 400 && err.status < 500);
 const isMondayEat = (ms) => new Date(ms + EAT_OFFSET_MS).getUTCDay() === 1;
 
 // Recipient criteria, also re-checked on a fresh read right before sending.
@@ -35,14 +42,18 @@ async function fresh(item, topic, place, now) {
   return p && p.fresh !== false ? p : null;
 }
 
-function weeklySummary(cropPrices, forecast) {
-  const parts = cropPrices.slice(0, 3).map((p) => {
-    const where = p.market?.name ? `at ${p.market.name}` : "nationally";
-    return `${p.label} ${formatNumber(p.price)}/${p.unit} ${where}`;
-  });
-  if (forecast?.days?.length) {
-    const rain = forecast.days.reduce((s, d) => s + (Number(d.rainMm) || 0), 0);
-    parts.push(`Rain next 7 days: ${formatNumber(Math.round(rain))} mm`);
+function weeklySummary(cropPrices, forecast, day) {
+  const parts = cropPrices
+    .filter((p) => !(p.reported && !p.corroborated))
+    .slice(0, 3)
+    .map((p) => {
+      const where = p.market?.name ? `at ${p.market.name}` : "nationally";
+      return `${p.label} ${formatNumber(p.price)}/${p.unit} ${where} (${p.source}, ${eatShortDate(p.asOf)})`;
+    });
+  const upcoming = (forecast?.days ?? []).filter((d) => String(d.date).slice(0, 10) >= day);
+  if (upcoming.length) {
+    const rain = upcoming.reduce((s, d) => s + (Number(d.rainMm) || 0), 0);
+    parts.push(`Rain next 7 days: ${formatNumber(Math.round(rain))} mm (Open-Meteo)`);
   }
   return parts.join(" · ");
 }
@@ -60,20 +71,22 @@ export const alertsJob = {
     const filter = { ...RECIPIENT };
     if (cursor?.lastUserId) filter._id = { $gt: cursor.lastUserId };
     const batch = await User.find(filter).sort({ _id: 1 }).limit(BATCH).select("_id").lean();
-    if (!batch.length) return { cursor, done: true, counts: { users: 0, sent: 0, weekly: 0, skipped: 0 } };
+    if (!batch.length) return { cursor, done: true, counts: { users: 0, sent: 0, weekly: 0, skipped: 0, failed: 0 } };
 
     const [commodities, inputs] = await Promise.all([Commodity.find().lean(), Input.find().lean()]);
     const labels = new Map([...commodities, ...inputs].map((x) => [x.key, x.label]));
-    let sentToday = await AlertLog.countDocuments({ day });
+    const labelOf = (key) => labels.get(key) ?? labelFor({ item: key });
+    const budgetMs = deps.stepBudgetMs ?? (Number(process.env.JOB_TIME_BUDGET_MS) || 8000);
+    const deadline = nowMs + budgetMs;
 
-    const counts = { users: 0, sent: 0, weekly: 0, skipped: 0 };
+    const counts = { users: 0, sent: 0, weekly: 0, skipped: 0, failed: 0 };
     const errors = [];
     let capped = 0;
 
     // Insert the log first (the unique index is the guard), then send.
     // Returns "sent" | "duplicate" | "capped" | "failed".
     async function deliver({ user, kind, name, params, lines }) {
-      if (sentToday >= cap) return "capped";
+      if ((await AlertLog.countDocuments({ day })) >= cap) return "capped"; // fresh count: runs may overlap
       try {
         await AlertLog.create({ user: user._id, day, kind, sentAt: nowDate, lines });
       } catch (err) {
@@ -83,15 +96,23 @@ export const alertsJob = {
       try {
         await send({ to: user.phoneE164, name, params });
       } catch (err) {
-        await AlertLog.deleteOne({ user: user._id, day, kind }); // let a later run retry
+        // Keep the log when delivery is uncertain (timeout, network error, 5xx): a retry could double-message.
+        if (definitelyNotDelivered(err)) await AlertLog.deleteOne({ user: user._id, day, kind });
         errors.push(`${maskPhone(user.phoneE164)}: ${err?.message ?? err}`);
+        counts.failed += 1;
         return "failed";
       }
-      sentToday += 1;
       return "sent";
     }
 
+    let lastProcessed = null;
+    let outOfTime = false;
     for (const { _id } of batch) {
+      if (counts.users > 0 && now() >= deadline) {
+        outOfTime = true;
+        break;
+      }
+      lastProcessed = _id;
       counts.users += 1;
       const user = await User.findById(_id).lean(); // STOP/block may have happened since the batch was read
       if (!isRecipient(user)) {
@@ -113,27 +134,27 @@ export const alertsJob = {
       for (const crop of profile.crops) {
         const p = await fresh(crop, "crop_price", profile.place, nowDate);
         if (!p) continue;
-        const withLabel = { ...p, label: labels.get(crop) };
+        const withLabel = { ...p, label: labelOf(crop) };
         cropPrices.push(withLabel);
         cropPriceByKey.set(crop, withLabel);
       }
       const prices = [...cropPrices];
       for (const input of profile.inputs) {
         const p = await fresh(input, "input_price", profile.place, nowDate);
-        if (p) prices.push({ ...p, label: labels.get(input) });
+        if (p) prices.push({ ...p, label: labelOf(input) });
       }
       const nearHarvest = [];
       for (const h of profile.nearHarvest) {
         let price = cropPriceByKey.get(h.crop);
         if (!price) {
           const p = await fresh(h.crop, "crop_price", profile.place, nowDate);
-          price = p ? { ...p, label: labels.get(h.crop) } : null;
+          price = p ? { ...p, label: labelOf(h.crop) } : null;
         }
-        if (price) nearHarvest.push({ crop: h.crop, readyDate: h.readyDate, price, label: labels.get(h.crop) });
+        if (price) nearHarvest.push({ crop: h.crop, readyDate: h.readyDate, price, label: labelOf(h.crop) });
       }
 
       const alerts = evaluateAlerts({ forecast, prices, nearHarvest, today: nowDate });
-      const summary = monday && user.intelPrefs?.weekly ? weeklySummary(cropPrices, forecast) : "";
+      const summary = monday && user.intelPrefs?.weekly ? weeklySummary(cropPrices, forecast, day) : "";
 
       const outcomes = [];
       if (alerts.length) {
@@ -161,12 +182,11 @@ export const alertsJob = {
       }
       if (alerts.length && outcomes[0] === "sent") counts.sent += 1;
       if (outcomes.includes("capped")) capped += 1;
-      if (!outcomes.includes("sent") && !outcomes.includes("capped")) counts.skipped += 1;
+      if (!outcomes.some((o) => o === "sent" || o === "capped" || o === "failed")) counts.skipped += 1;
     }
 
     if (capped) counts.capped = capped;
-    const last = batch[batch.length - 1]._id;
-    const done = batch.length < BATCH || capped > 0;
-    return { cursor: { lastUserId: String(last) }, done, counts, errors };
+    const done = capped > 0 || (!outOfTime && batch.length < BATCH);
+    return { cursor: { lastUserId: String(lastProcessed) }, done, counts, errors };
   },
 };

@@ -22,7 +22,7 @@ function weekdayName(dateStr) {
   return WEEKDAYS[new Date(dateStr.slice(0, 10) + "T00:00:00Z").getUTCDay()];
 }
 
-function labelFor(entry) {
+export function labelFor(entry) {
   if (entry.label) return entry.label;
   const s = String(entry.item || "").replace(/_/g, " ");
   return s.charAt(0).toUpperCase() + s.slice(1);

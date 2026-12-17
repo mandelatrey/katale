@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import Commodity from "../models/Commodity.js";
 import User from "../models/User.js";
 import IntelRecord from "../models/IntelRecord.js";
+import Market from "../models/Market.js";
 import AlertLog from "../models/AlertLog.js";
 import { alertsJob } from "../jobs/alerts.js";
 import { JOBS } from "../jobs/index.js";
@@ -190,7 +191,7 @@ describe("alerts job", () => {
     const msg = mon.mock.calls[0][0];
     expect(msg.name).toBe("agribridge_weekly_summary");
     expect(msg.to).toBe("+256700000002");
-    expect(msg.params[1]).toBe("Rain next 7 days: 14 mm");
+    expect(msg.params[1]).toBe("Rain next 7 days: 14 mm (Open-Meteo)");
     expect(await AlertLog.countDocuments({ kind: "weekly" })).toBe(1);
 
     const tue = vi.fn(async () => {});
@@ -208,28 +209,144 @@ describe("alerts job", () => {
     expect(send.mock.calls.map((c) => c[0].name).sort()).toEqual(["agribridge_farm_update", "agribridge_weekly_summary"]);
   });
 
-  it("deletes the log and records a masked error when send fails, then continues", async () => {
-    await User.create([
-      farmer("+256700000002", { location: "Luwero" }),
-      farmer("+256700000003", { location: "Luwero" }),
-    ]);
-    await seedWeather("0.8,32.5", HEAVY, MONDAY);
-    const send = vi.fn(async ({ to }) => {
-      if (to === "+256700000002") throw new Error("Meta API error: 500");
+  describe("send failures", () => {
+    const savedEnv = { id: process.env.META_PHONE_NUMBER_ID, tok: process.env.META_ACCESS_TOKEN };
+    beforeEach(() => {
+      process.env.META_PHONE_NUMBER_ID = "123";
+      process.env.META_ACCESS_TOKEN = "tok";
+      vi.spyOn(console, "error").mockImplementation(() => {});
     });
-    const out = await runAll(MONDAY, { send });
-    expect(send).toHaveBeenCalledTimes(2);
-    expect(out.errors).toHaveLength(1);
-    expect(out.errors[0]).toMatch(/^\+2567\*+\d{3}: Meta API error: 500$/);
-    expect(out.errors[0]).not.toContain("+256700000002");
-    expect(out.counts.sent).toBe(1);
-    const logs = await AlertLog.find().populate("user").lean();
-    expect(logs.map((l) => l.user.phoneE164)).toEqual(["+256700000003"]);
-    // a later run retries the failed one
-    send.mockClear();
-    await runAll(MONDAY + 60_000, { send });
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0][0].to).toBe("+256700000002");
+    afterEach(() => {
+      vi.restoreAllMocks();
+      for (const [k, v] of [["META_PHONE_NUMBER_ID", savedEnv.id], ["META_ACCESS_TOKEN", savedEnv.tok]]) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    });
+    const realSend = (msg) => metaProvider.sendTemplate(msg);
+
+    async function failWith(fetchMock) {
+      await User.create([
+        farmer("+256700000002", { location: "Luwero" }),
+        farmer("+256700000003", { location: "Luwero" }),
+      ]);
+      await seedWeather("0.8,32.5", HEAVY, MONDAY);
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+        const to = JSON.parse(init.body).to;
+        return to === "256700000002" ? fetchMock() : { ok: true, status: 200, json: async () => ({}) };
+      });
+      const out = await runAll(MONDAY, { send: realSend });
+      expect(globalThis.fetch).toHaveBeenCalledTimes(2); // continued with the next user
+      expect(out.errors).toHaveLength(1);
+      expect(out.errors[0]).toMatch(/^\+2567\*+\d{3}: /);
+      expect(out.errors[0]).not.toContain("+256700000002");
+      expect(out.counts).toMatchObject({ sent: 1, failed: 1, skipped: 0 });
+      return (await AlertLog.find().populate("user").lean()).map((l) => l.user.phoneE164).sort();
+    }
+
+    it("deletes the log on a Meta 4xx so a later run can retry", async () => {
+      const logged = await failWith(async () => ({ ok: false, status: 400, text: async () => "bad" }));
+      expect(logged).toEqual(["+256700000003"]);
+    });
+
+    it("keeps the log on a Meta 5xx (may have been delivered)", async () => {
+      const logged = await failWith(async () => ({ ok: false, status: 503, text: async () => "down" }));
+      expect(logged).toEqual(["+256700000002", "+256700000003"]);
+    });
+
+    it("keeps the log on a timeout/abort", async () => {
+      const logged = await failWith(async () => {
+        throw new DOMException("The operation timed out", "TimeoutError");
+      });
+      expect(logged).toEqual(["+256700000002", "+256700000003"]);
+    });
+
+    it("keeps the log on a network error", async () => {
+      const logged = await failWith(async () => {
+        throw new TypeError("fetch failed");
+      });
+      expect(logged).toEqual(["+256700000002", "+256700000003"]);
+    });
+
+    it("deletes the log when params fail validation before any request", async () => {
+      await User.create(farmer("+256700000002", { location: "bad\nplace" }));
+      await seedPlaces({ "bad\nplace": "0.8,32.5" }).catch(() => {});
+      await seedWeather("0.8,32.5", HEAVY, MONDAY);
+      const send = vi.fn(async () => {
+        throw Object.assign(new Error("Template parameter must not contain newlines or tabs"), { code: "invalid_params" });
+      });
+      const out = await runAll(MONDAY, { send });
+      expect(out.counts.failed).toBe(1);
+      expect(await AlertLog.countDocuments()).toBe(0);
+    });
+  });
+
+  it("weekly summary parts carry source and date, skip uncorroborated reports, rain carries source", async () => {
+    await Market.init();
+    await Commodity.create([{ key: "maize", label: "Maize" }, { key: "beans", label: "Beans" }]);
+    const mkt = await Market.create({ name: "Owino", region: "Central", district: "Kampala", location: { type: "Point", coordinates: [32.5, 0.8] } });
+    const base = { topic: "crop_price", fetchedAt: new Date(MONDAY - 3600_000), validUntil: new Date(MONDAY + 7 * DAY_MS) };
+    await IntelRecord.create({
+      ...base, item: "maize", place: `market:${mkt._id}`, market: mkt._id, payload: { price: 1150, unit: "kg", currency: "UGX", priceType: "retail" },
+      source: "WFP", observedAt: new Date("2026-12-15T10:00:00Z"), origin: "scheduled",
+    });
+    await IntelRecord.create({
+      ...base, item: "beans", place: `market:${mkt._id}`, market: mkt._id, payload: { price: 3000, unit: "kg", currency: "UGX", priceType: "retail" },
+      source: "coordinator", observedAt: new Date("2026-12-16T10:00:00Z"), origin: "reported", corroborated: false,
+    });
+    await User.create(farmer("+256700000002", { location: "Luwero", crops: ["maize", "beans"], intelPrefs: { weekly: true } }));
+    await seedWeather("0.8,32.5", [2, 2, 2, 2, 2, 2, 2], MONDAY);
+    const send = vi.fn(async () => {});
+    await runAll(MONDAY, { send });
+    const weekly = send.mock.calls.map((c) => c[0]).find((m) => m.name === "agribridge_weekly_summary");
+    expect(weekly.params[1]).toBe("Maize 1,150/kg at Owino (WFP, 15 Dec) · Rain next 7 days: 14 mm (Open-Meteo)");
+  });
+
+  it("rain total counts only days from today (EAT) onward", async () => {
+    await User.create(farmer("+256700000002", { location: "Luwero", intelPrefs: { weekly: true } }));
+    await seedWeather("0.8,32.5", [50, 2, 2, 2, 2, 2, 2], MONDAY, "2026-12-20"); // Sunday's 50 mm is past
+    const send = vi.fn(async () => {});
+    await runAll(MONDAY, { send });
+    const weekly = send.mock.calls.map((c) => c[0]).find((m) => m.name === "agribridge_weekly_summary");
+    expect(weekly.params[1]).toBe("Rain next 7 days: 12 mm (Open-Meteo)");
+  });
+
+  it("falls back to a readable label when no Commodity doc exists", async () => {
+    await User.create(farmer("+256700000002", { location: "Luwero", crops: ["finger_millet"], intelPrefs: { weekly: true } }));
+    await IntelRecord.create({
+      topic: "crop_price", item: "finger_millet", place: "district:luwero", payload: { price: 2000, unit: "kg", currency: "UGX", priceType: "retail" },
+      source: "WFP", observedAt: new Date("2026-12-15T10:00:00Z"), origin: "scheduled",
+      fetchedAt: new Date(MONDAY - 3600_000), validUntil: new Date(MONDAY + 7 * DAY_MS),
+    });
+    const send = vi.fn(async () => {});
+    await runAll(MONDAY, { send });
+    const weekly = send.mock.calls.map((c) => c[0]).find((m) => m.name === "agribridge_weekly_summary");
+    expect(weekly.params[1]).toContain("Finger millet 2,000/kg");
+    expect(weekly.params[1]).not.toContain("undefined");
+  });
+
+  it("returns early when the step time budget is spent, and the next step continues", async () => {
+    await User.create(Array.from({ length: 3 }, (_, i) => farmer(`+25670000020${i}`, { location: "Luwero" })));
+    await seedWeather("0.8,32.5", HEAVY, MONDAY);
+    const send = vi.fn(async () => {});
+    let t = MONDAY;
+    const now = () => (t += 1000);
+    const deps = { send, stepBudgetMs: 500 };
+    const first = await alertsJob.step(null, { now, deps });
+    expect(first.done).toBe(false);
+    expect(first.counts.users).toBe(1);
+    const firstUser = await User.findOne({ phoneE164: "+256700000200" }).lean();
+    expect(first.cursor.lastUserId).toBe(String(firstUser._id));
+    const second = await alertsJob.step(first.cursor, { now, deps });
+    expect(second.counts.users).toBe(1);
+    expect(second.done).toBe(false);
+    let cursor = second.cursor;
+    for (let i = 0; i < 5; i++) {
+      const r = await alertsJob.step(cursor, { now, deps });
+      cursor = r.cursor;
+      if (r.done) break;
+    }
+    expect(send).toHaveBeenCalledTimes(3);
   });
 
   it("falls back to 'your area' for a farmer with no resolvable place and sends no weather", async () => {
@@ -276,8 +393,8 @@ describe("metaProvider.sendTemplate", () => {
   });
 
   it("rejects newline, tab and empty params without calling fetch", async () => {
-    const spy = vi.spyOn(globalThis, "fetch");
-    await expect(metaProvider.sendTemplate({ to: "+256700000002", name: "t", params: ["a\nb"] })).rejects.toThrow();
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, status: 200, json: async () => ({}) });
+    await expect(metaProvider.sendTemplate({ to: "+256700000002", name: "t", params: ["a\nb"] })).rejects.toMatchObject({ code: "invalid_params" });
     await expect(metaProvider.sendTemplate({ to: "+256700000002", name: "t", params: ["a\tb"] })).rejects.toThrow();
     await expect(metaProvider.sendTemplate({ to: "+256700000002", name: "t", params: ["ok", " "] })).rejects.toThrow();
     expect(spy).not.toHaveBeenCalled();
@@ -304,6 +421,6 @@ describe("metaProvider.sendTemplate", () => {
   it("throws on a non-ok response", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 400, text: async () => "bad" });
     vi.spyOn(console, "error").mockImplementation(() => {});
-    await expect(metaProvider.sendTemplate({ to: "+256700000002", name: "t", params: ["a"] })).rejects.toThrow(/400/);
+    await expect(metaProvider.sendTemplate({ to: "+256700000002", name: "t", params: ["a"] })).rejects.toMatchObject({ status: 400 });
   });
 });
