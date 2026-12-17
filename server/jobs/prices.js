@@ -19,15 +19,30 @@ async function buildItems(fetchImpl) {
   return { crop_price: [...crops], input_price: [...inputs] };
 }
 
-// Observations not already stored (same topic/item/place/observedAt), de-duplicated within the batch.
-async function newObservations(topic, observations) {
+// Observations de-duplicated within the batch. Kind is part of the identity:
+// same-day retail and wholesale (or kg vs bag) prices are distinct observations.
+function uniqueObservations(observations) {
   const seen = new Set();
+  return observations.filter((o) => {
+    const key = `${o.item}|${o.place}|${o.observedAt.getTime()}|${o.priceType}|${o.unit}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+// Of those, the ones with no stored IntelRecord yet.
+async function withoutRecord(topic, observations) {
   const fresh = [];
   for (const o of observations) {
-    const key = `${o.item}|${o.place}|${o.observedAt.getTime()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const exists = await IntelRecord.exists({ topic, item: o.item, place: o.place, observedAt: o.observedAt });
+    const exists = await IntelRecord.exists({
+      topic,
+      item: o.item,
+      place: o.place,
+      observedAt: o.observedAt,
+      "payload.priceType": o.priceType,
+      "payload.unit": o.unit,
+    });
     if (!exists) fresh.push(o);
   }
   return fresh;
@@ -58,7 +73,8 @@ export const pricesJob = {
       return { cursor: next, done, counts: { [key]: 0 }, errors: [`${adapter.name}: ${err?.message ?? err}`] };
     }
 
-    const fresh = await newObservations(adapter.topic, observations);
+    const unique = uniqueObservations(observations);
+    const fresh = await withoutRecord(adapter.topic, unique);
     const saved = await saveRecords(
       fresh.map((o) => ({
         topic: adapter.topic,
@@ -73,18 +89,26 @@ export const pricesJob = {
       })),
       { origin: "scheduled" },
     );
-    if (adapter.topic === "crop_price" && fresh.length) {
-      await Price.insertMany(
-        fresh.map((o) => ({
-          market: o.place.slice("market:".length),
-          commodity: o.item,
-          price: o.price,
-          unit: o.unit,
-          currency: o.currency,
-          priceType: o.priceType,
-          recordedAt: o.observedAt,
-          source: o.source,
-        })),
+    // Price rows are upserted for every observation, independent of the IntelRecord
+    // dedupe, so a failure between the two writes heals on the next run.
+    if (adapter.topic === "crop_price" && unique.length) {
+      await Price.bulkWrite(
+        unique.map((o) => {
+          const key = {
+            market: o.place.slice("market:".length),
+            commodity: o.item,
+            recordedAt: o.observedAt,
+            priceType: o.priceType,
+            unit: o.unit,
+          };
+          return {
+            updateOne: {
+              filter: key,
+              update: { $setOnInsert: { ...key, price: o.price, currency: o.currency, source: o.source } },
+              upsert: true,
+            },
+          };
+        }),
       );
     }
     const served = [...new Set(observations.map((o) => o.item))];

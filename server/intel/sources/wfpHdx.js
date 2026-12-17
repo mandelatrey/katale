@@ -26,6 +26,9 @@ export function cropKeyForWfp(name, commodities) {
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// Blank/non-numeric -> null (Number("") would be 0).
+const num = (v) => (String(v ?? "").trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+
 async function marketIdFor(row, cache) {
   const district = row.admin2 || row.admin1;
   const key = `${row.market.toLowerCase()}|${district.toLowerCase()}`;
@@ -35,11 +38,12 @@ async function marketIdFor(row, cache) {
     district: new RegExp(`^${escapeRegex(district)}$`, "i"),
   });
   if (!market) {
-    const lat = Number(row.latitude);
-    const lng = Number(row.longitude);
+    const lat = num(row.latitude);
+    const lng = num(row.longitude);
+    if (lat === null || lng === null) return null; // cannot create a Market without coordinates
     market = await Market.create({
       name: row.market,
-      location: { type: "Point", coordinates: [Number.isFinite(lng) ? lng : 0, Number.isFinite(lat) ? lat : 0] },
+      location: { type: "Point", coordinates: [lng, lat] },
       region: row.admin1 || district,
       district,
       marketType: "retail",
@@ -72,13 +76,15 @@ export const wfpHdx = {
       const price = Number(row.price);
       if (!["retail", "wholesale"].includes(priceType) || !Number.isFinite(price) || price <= 0) continue;
       if (!row.market) continue;
+      const place = await marketIdFor(row, cache);
+      if (!place) continue;
       out.push({
         item,
-        place: await marketIdFor(row, cache),
+        place,
         district: row.admin2 || row.admin1,
         marketName: row.market,
-        lat: Number(row.latitude),
-        lng: Number(row.longitude),
+        lat: num(row.latitude),
+        lng: num(row.longitude),
         price,
         unit: row.unit.toLowerCase(),
         currency: "UGX",

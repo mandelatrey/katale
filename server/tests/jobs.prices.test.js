@@ -186,4 +186,52 @@ describe("prices job", () => {
     expect(reqs.find((q) => q.item === "beans").servedAt).toBeTruthy();
     expect(reqs.find((q) => q.item === "sorghum").servedAt).toBeFalsy(); // nothing found, retry next run
   });
+
+  const wfpHeader = "date,admin1,admin2,market,market_id,latitude,longitude,category,commodity,commodity_id,unit,priceflag,pricetype,currency,price,usdprice";
+
+  it("keeps same-day retail and wholesale prices as distinct records and Price rows", async () => {
+    await seed();
+    const csv = `${wfpHeader}
+2026-12-10,Central,Kampala,owino,258,0.32,32.57,c,Maize (white),51,KG,actual,Retail,UGX,1450,0.4
+2026-12-10,Central,Kampala,owino,258,0.32,32.57,c,Maize (white),51,KG,actual,Wholesale,UGX,1200,0.3
+`;
+    const r = await run(csvFetch({ "wfp.csv": csv, "af.csv": fertCsv }));
+    expect(r.counts.wfpHdx_records).toBe(2);
+    expect((await Price.find().lean()).map((p) => p.priceType).sort()).toEqual(["retail", "wholesale"]);
+    await JobRun.deleteMany({});
+    await run(csvFetch({ "wfp.csv": csv, "af.csv": fertCsv }));
+    expect(await IntelRecord.countDocuments({ topic: "crop_price" })).toBe(2);
+    expect(await Price.countDocuments()).toBe(2);
+  });
+
+  it("creates a missing Price row when the IntelRecord already exists, once", async () => {
+    await seed();
+    const fetchImpl = csvFetch({ "wfp.csv": wfpCsv, "af.csv": fertCsv });
+    await run(fetchImpl);
+    await Price.deleteMany({});
+    await JobRun.deleteMany({});
+    const r = await run(fetchImpl);
+    expect(r.counts.wfpHdx_records).toBe(0);
+    expect(await Price.countDocuments()).toBe(3);
+    await JobRun.deleteMany({});
+    await run(fetchImpl);
+    expect(await Price.countDocuments()).toBe(3);
+  });
+
+  it("skips rows needing a new Market without coordinates, reuses a matched Market regardless", async () => {
+    await seed();
+    await Market.create({ name: "Owino", location: { type: "Point", coordinates: [32.57, 0.32] }, region: "Central", district: "Kampala" });
+    const csv = `${wfpHeader}
+2026-12-10,Western,Mbarara,Mbarara Main,300,,,c,Maize (white),51,KG,actual,Retail,UGX,1500,0.4
+2026-12-10,Central,Kampala,owino,258,,,c,Maize (white),51,KG,actual,Retail,UGX,1450,0.4
+`;
+    await run(csvFetch({ "wfp.csv": csv, "af.csv": fertCsv }));
+    expect(await Market.countDocuments()).toBe(1);
+    const recs = await IntelRecord.find({ topic: "crop_price" }).lean();
+    expect(recs).toHaveLength(1);
+    expect(recs[0].payload.price).toBe(1450);
+    const obs = await wfpHdx.fetch({ items: new Set(["maize"]), fetchImpl: csvFetch({ "wfp.csv": csv }), commodities, now: NOW });
+    expect(obs[0].lat).toBeNull();
+    expect(obs[0].lng).toBeNull();
+  });
 });
