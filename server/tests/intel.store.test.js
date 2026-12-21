@@ -25,7 +25,7 @@ describe("intel store", () => {
     expect(n).toBe(2);
     const crop = await IntelRecord.findOne({ topic: "crop_price" });
     const wx = await IntelRecord.findOne({ topic: "weather" });
-    expect(crop.validUntil - crop.fetchedAt).toBe(14 * DAY);
+    expect(crop.validUntil - crop.observedAt).toBe(14 * DAY);
     expect(wx.validUntil - wx.fetchedAt).toBe(VALIDITY_MS.weather);
     expect(wx.validUntil - wx.fetchedAt).toBe(DAY);
     expect(crop.origin).toBe("scheduled");
@@ -92,6 +92,25 @@ describe("intel store", () => {
     expect(isFresh({ validUntil }, new Date(validUntil.getTime()))).toBe(true);
     expect(isFresh({ validUntil }, new Date(validUntil.getTime() + 1))).toBe(false);
     expect(isFresh(null)).toBe(false);
+  });
+
+  it("saveRecords dates a price's validity from when it was observed", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const observedAt = new Date(Date.now() - 60 * DAY);
+    await saveRecords([price({ observedAt })], { origin: "scheduled" });
+    const crop = await IntelRecord.findOne();
+    expect(crop.validUntil.getTime()).toBe(observedAt.getTime() + 14 * DAY);
+  });
+
+  it("isFresh judges prices on observedAt (else fetchedAt), whatever validUntil says", () => {
+    const now = new Date("2026-12-17T00:00:00Z");
+    const ahead = new Date(now.getTime() + 10 * DAY);
+    const crop = { topic: "crop_price", validUntil: ahead, fetchedAt: now };
+    expect(isFresh({ ...crop, observedAt: new Date(now.getTime() - 14 * DAY) }, now)).toBe(true);
+    expect(isFresh({ ...crop, observedAt: new Date(now.getTime() - 14 * DAY - 1) }, now)).toBe(false);
+    expect(isFresh({ ...crop, topic: "input_price", observedAt: new Date(now.getTime() - 40 * DAY) }, now)).toBe(true);
+    expect(isFresh({ ...crop, topic: "input_price", observedAt: new Date(now.getTime() - 46 * DAY) }, now)).toBe(false);
+    expect(isFresh({ ...crop, fetchedAt: new Date(now.getTime() - 15 * DAY) }, now)).toBe(false);
   });
 
   it("pruneWeather deletes weather older than 30 days, keeps prices", async (ctx) => {

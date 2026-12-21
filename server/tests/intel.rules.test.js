@@ -12,7 +12,7 @@ const mkDays = (rains, start = "2026-10-05") =>
 const dry7 = [0, 0, 0, 0, 0, 0, 0];
 const price = (o = {}) => ({
   item: "maize", label: "Maize", price: 1150, unit: "kg", currency: "UGX", priceType: "retail",
-  market: { id: "k", name: "Kalerwe", district: "Kampala" }, source: "wfp", asOf: new Date(),
+  market: { id: "k", name: "Kalerwe", district: "Kampala" }, source: "WFP", asOf: new Date("2026-10-02T22:00:00Z"),
   fresh: true, reported: false, corroborated: null, changePct: null, avg8w: null, ...o,
 });
 const run = (o) => evaluateAlerts({ forecast: null, prices: [], nearHarvest: [], today: OCT, ...o });
@@ -62,7 +62,7 @@ describe("price_move", () => {
   it("does not fire at 9.9 %, fires at 10 % with exact line", () => {
     expect(run({ prices: [price({ changePct: 9.9 })] })).toEqual([]);
     expect(run({ prices: [price({ changePct: 10 })] })).toEqual([
-      { kind: "price_move", line: "Maize 1,150/kg at Kalerwe, up 10%." },
+      { kind: "price_move", line: "Maize 1,150/kg at Kalerwe, up 10% (WFP, 3 Oct)" },
     ]);
   });
   it("handles down moves, label fallback and national input prices", () => {
@@ -71,8 +71,8 @@ describe("price_move", () => {
       price({ item: "dap_fertilizer", label: undefined, price: 165000, unit: "50 kg", market: null, changePct: 12 }),
     ] });
     expect(a.map((x) => x.line)).toEqual([
-      "Maize 1,150/kg at Kalerwe, down 12%.",
-      "Dap fertilizer 165,000/50 kg nationally, up 12%.",
+      "Maize 1,150/kg at Kalerwe, down 12% (WFP, 3 Oct)",
+      "Dap fertilizer 165,000/50 kg nationally, up 12% (WFP, 3 Oct)",
     ]);
   });
   it("ignores null changePct and uncorroborated reports", () => {
@@ -82,11 +82,29 @@ describe("price_move", () => {
   });
 });
 
+describe("price freshness", () => {
+  const DAY = 86400000;
+  it("price_move fires only while the observation is inside its validity window", () => {
+    const at = (days) => new Date(OCT.getTime() - days * DAY);
+    expect(run({ prices: [price({ changePct: 20, asOf: at(14) })] })).toHaveLength(1);
+    expect(run({ prices: [price({ changePct: 20, asOf: at(15) })] })).toEqual([]);
+    expect(run({ prices: [price({ changePct: 20, fresh: false })] })).toEqual([]);
+    // Inputs keep 45 days.
+    expect(run({ prices: [price({ topic: "input_price", changePct: 20, asOf: at(40) })] })).toHaveLength(1);
+    expect(run({ prices: [price({ topic: "input_price", changePct: 20, asOf: at(46) })] })).toEqual([]);
+  });
+  it("harvest_price needs a fresh observation too", () => {
+    const nearHarvest = (asOf) => [{ crop: "maize", readyDate: new Date("2026-10-10T00:00:00Z"), price: price({ avg8w: 1000, asOf }) }];
+    expect(run({ nearHarvest: nearHarvest(new Date(OCT.getTime() - 10 * DAY)) })).toHaveLength(1);
+    expect(run({ nearHarvest: nearHarvest(new Date(OCT.getTime() - 60 * DAY)) })).toEqual([]);
+  });
+});
+
 describe("harvest_price", () => {
   const ready = (days) => new Date(Date.parse("2026-10-05T00:00:00Z") + days * 86400000);
   const hp = (days, p = price({ avg8w: 1000 })) => run({ nearHarvest: [{ crop: "maize", readyDate: ready(days), price: p }] });
   it("fires 14 days out, not 15 or in the past", () => {
-    expect(hp(14)).toEqual([{ kind: "harvest_price", line: "Your maize is ready soon; price at Kalerwe is above its 8-week average." }]);
+    expect(hp(14)).toEqual([{ kind: "harvest_price", line: "Your maize is ready soon; price at Kalerwe is above its 8-week average (WFP, 3 Oct)" }]);
     expect(hp(15)).toEqual([]);
     expect(hp(0)).toHaveLength(1);
     expect(hp(-1)).toEqual([]);
@@ -100,7 +118,7 @@ describe("harvest_price", () => {
   });
   it("says nationally when no market", () => {
     expect(hp(5, price({ avg8w: 1000, market: null }))[0].line)
-      .toBe("Your maize is ready soon; price nationally is above its 8-week average.");
+      .toBe("Your maize is ready soon; price nationally is above its 8-week average (WFP, 3 Oct)");
   });
 });
 

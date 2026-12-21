@@ -302,6 +302,40 @@ describe("alerts job", () => {
     expect(weekly.params[1]).toBe("Maize 1,150/kg at Owino (WFP, 15 Dec) · Rain next 7 days: 14 mm (Open-Meteo)");
   });
 
+  describe("price alerts", () => {
+    async function seedMaize(observed, { prices = [1000, 1200], source = "WFP/HDX" } = {}) {
+      await Market.init();
+      await Commodity.create({ key: "maize", label: "Maize" });
+      const mkt = await Market.create({ name: "Owino", region: "Central", district: "Kampala", location: { type: "Point", coordinates: [32.5, 0.8] } });
+      // Both fetched an hour ago, as on a first prices run that brings in history.
+      const fetchedAt = new Date(MONDAY - 3600_000);
+      for (const [i, price] of prices.entries()) {
+        await IntelRecord.create({
+          topic: "crop_price", item: "maize", place: `market:${mkt._id}`, market: mkt._id,
+          payload: { price, unit: "kg", currency: "UGX", priceType: "retail" }, source,
+          observedAt: new Date(observed.getTime() - (prices.length - 1 - i) * 7 * DAY_MS), origin: "scheduled",
+          fetchedAt, validUntil: new Date(fetchedAt.getTime() + 14 * DAY_MS),
+        });
+      }
+      await User.create(farmer("+256700000002", { location: "Luwero", crops: ["maize"] }));
+    }
+
+    it("a price move line carries source and observation date", async () => {
+      await seedMaize(new Date("2026-12-15T10:00:00Z"));
+      const send = vi.fn(async () => {});
+      await runAll(MONDAY, { send });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send.mock.calls[0][0].params[1]).toBe("Maize 1,200/kg at Owino, up 20% (WFP/HDX, 15 Dec)");
+    });
+
+    it("does not alert on a move observed months ago, even if just fetched", async () => {
+      await seedMaize(new Date("2026-09-15T10:00:00Z"));
+      const send = vi.fn(async () => {});
+      await runAll(MONDAY, { send });
+      expect(send).not.toHaveBeenCalled();
+    });
+  });
+
   it("rain total counts only days from today (EAT) onward", async () => {
     await User.create(farmer("+256700000002", { location: "Luwero", intelPrefs: { weekly: true } }));
     await seedWeather("0.8,32.5", [50, 2, 2, 2, 2, 2, 2], MONDAY, "2026-12-20"); // Sunday's 50 mm is past

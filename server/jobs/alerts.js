@@ -7,7 +7,7 @@ import { farmerProfile } from "../intel/profiles.js";
 import { latestRecord, isFresh } from "../intel/store.js";
 import { priceFor } from "../intel/prices.js";
 import { evaluateAlerts, labelFor } from "../intel/rules.js";
-import { formatNumber } from "../intel/format.js";
+import { formatNumber, shortDateEat } from "../intel/format.js";
 import { metaProvider } from "../whatsapp/providers/meta.js";
 import { maskPhone } from "../whatsapp/log.js";
 import { intelAlertParams, weeklyIntelParams } from "../whatsapp/templates.js";
@@ -18,11 +18,6 @@ const ALERT_TEMPLATE = "agribridge_farm_update";
 const WEEKLY_TEMPLATE = "agribridge_weekly_summary";
 
 const eatDay = (ms) => new Date(ms + EAT_OFFSET_MS).toISOString().slice(0, 10);
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const eatShortDate = (value) => {
-  const d = new Date(new Date(value).getTime() + EAT_OFFSET_MS);
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-};
 // Delivery is certain not to have happened: validation failed before fetch, or Meta answered 4xx.
 const definitelyNotDelivered = (err) => err?.code === "invalid_params" || (err?.status >= 400 && err.status < 500);
 const isMondayEat = (ms) => new Date(ms + EAT_OFFSET_MS).getUTCDay() === 1;
@@ -39,7 +34,7 @@ const isRecipient = (u) =>
 
 async function fresh(item, topic, place, now) {
   const p = await priceFor({ item, place, topic, now });
-  return p && p.fresh !== false ? p : null;
+  return p && p.fresh !== false ? { ...p, topic } : null;
 }
 
 function weeklySummary(cropPrices, forecast, day) {
@@ -48,7 +43,7 @@ function weeklySummary(cropPrices, forecast, day) {
     .slice(0, 3)
     .map((p) => {
       const where = p.market?.name ? `at ${p.market.name}` : "nationally";
-      return `${p.label} ${formatNumber(p.price)}/${p.unit} ${where} (${p.source}, ${eatShortDate(p.asOf)})`;
+      return `${p.label} ${formatNumber(p.price)}/${p.unit} ${where} (${p.source}, ${shortDateEat(p.asOf)})`;
     });
   const upcoming = (forecast?.days ?? []).filter((d) => String(d.date).slice(0, 10) >= day);
   if (upcoming.length) {

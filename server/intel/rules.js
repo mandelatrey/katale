@@ -1,6 +1,6 @@
 // Pure alert rules: decide which WhatsApp alert lines a farmer gets.
-import { INTEL_CONFIG } from "./config.js";
-import { formatNumber } from "./format.js";
+import { INTEL_CONFIG, VALIDITY_MS } from "./config.js";
+import { formatNumber, shortDateEat } from "./format.js";
 
 const EAT_OFFSET_MS = 3 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -38,6 +38,20 @@ function isTrusted(price) {
   return !(price.reported && !price.corroborated);
 }
 
+// A price alert needs a recent observation: within the topic's validity window
+// of today, judged on when it was observed (asOf), not when it was fetched.
+function isRecent(price, today) {
+  if (price.fresh === false) return false;
+  if (!price.asOf) return false;
+  const windowMs = VALIDITY_MS[price.topic] ?? VALIDITY_MS.crop_price;
+  return new Date(today).getTime() - new Date(price.asOf).getTime() <= windowMs;
+}
+
+// "(WFP, 15 Oct)": where the price comes from and when it was observed.
+function sourceNote(price) {
+  return `(${price.source}, ${shortDateEat(price.asOf)})`;
+}
+
 function weatherAlerts(forecast, today) {
   const days = forecast?.days;
   if (!Array.isArray(days) || days.length === 0) return [];
@@ -66,15 +80,15 @@ function weatherAlerts(forecast, today) {
   return out;
 }
 
-function priceMoveAlerts(prices) {
+function priceMoveAlerts(prices, today) {
   const out = [];
   for (const p of prices) {
     if (typeof p.changePct !== "number" || !Number.isFinite(p.changePct)) continue;
-    if (Math.abs(p.changePct) < INTEL_CONFIG.priceMovePct || !isTrusted(p)) continue;
+    if (Math.abs(p.changePct) < INTEL_CONFIG.priceMovePct || !isTrusted(p) || !isRecent(p, today)) continue;
     const dir = p.changePct > 0 ? "up" : "down";
     out.push({
       kind: "price_move",
-      line: `${labelFor(p)} ${formatNumber(p.price)}/${p.unit} ${marketText(p)}, ${dir} ${Math.round(Math.abs(p.changePct))}%.`,
+      line: `${labelFor(p)} ${formatNumber(p.price)}/${p.unit} ${marketText(p)}, ${dir} ${Math.round(Math.abs(p.changePct))}% ${sourceNote(p)}`,
     });
   }
   return out;
@@ -89,11 +103,11 @@ function harvestAlerts(nearHarvest, today) {
     const diff = eatDayNumber(h.readyDate) - todayNum;
     if (diff < 0 || diff > cfg.harvestWithinDays) continue;
     const p = h.price;
-    if (!p || p.avg8w == null || !isTrusted(p)) continue;
+    if (!p || p.avg8w == null || !isTrusted(p) || !isRecent(p, today)) continue;
     if (!(p.price >= (p.avg8w * cfg.harvestPriceMinPct) / 100)) continue;
     out.push({
       kind: "harvest_price",
-      line: `Your ${labelFor({ label: h.label || p.label, item: h.crop }).toLowerCase()} is ready soon; price ${marketText(p)} is above its 8-week average.`,
+      line: `Your ${labelFor({ label: h.label || p.label, item: h.crop }).toLowerCase()} is ready soon; price ${marketText(p)} is above its 8-week average ${sourceNote(p)}`,
     });
   }
   return out;
@@ -102,7 +116,7 @@ function harvestAlerts(nearHarvest, today) {
 export function evaluateAlerts({ forecast = null, prices = [], nearHarvest = [], today }) {
   return [
     ...weatherAlerts(forecast, today),
-    ...priceMoveAlerts(prices || []),
+    ...priceMoveAlerts(prices || [], today),
     ...harvestAlerts(nearHarvest || [], today),
   ];
 }

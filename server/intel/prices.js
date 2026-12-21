@@ -1,6 +1,6 @@
 import IntelRecord from "../models/IntelRecord.js";
 import Market from "../models/Market.js";
-import { isFresh } from "./store.js";
+import { isFresh, freshPriceFilter } from "./store.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const AVG_WINDOW_DAYS = 56;
@@ -41,7 +41,7 @@ async function findCropRecord({ item, place, now }) {
             topic: "crop_price",
             item,
             market: { $in: ordered.map((m) => m._id) },
-            validUntil: { $gte: now },
+            ...freshPriceFilter("crop_price", now),
           })
         ).map(String),
       );

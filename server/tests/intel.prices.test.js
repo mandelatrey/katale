@@ -52,13 +52,14 @@ describe("priceFor", () => {
     if (!hasMongo()) return ctx.skip();
     const near = await mkMarket("Owino", 32.6, 0.35);
     const far = await mkMarket("Masaka", 31.7, 0.34);
-    await rec({ market: near._id, price: 1300, validUntil: new Date(NOW.getTime() - DAY) });
+    // Fetched yesterday (validUntil ahead) but observed 20 days ago: stale.
+    await rec({ market: near._id, price: 1300, observedAt: new Date(NOW.getTime() - 20 * DAY) });
     await rec({ market: far._id, price: 900 });
     let r = await priceFor({ item: "maize", place, topic: "crop_price", now: NOW });
     expect(r.market.name).toBe("Masaka");
     expect(r.fresh).toBe(true);
 
-    await IntelRecord.updateOne({ "payload.price": 900 }, { validUntil: new Date(NOW.getTime() - DAY) });
+    await IntelRecord.updateOne({ "payload.price": 900 }, { observedAt: new Date(NOW.getTime() - 15 * DAY) });
     r = await priceFor({ item: "maize", place, topic: "crop_price", now: NOW });
     expect(r.market.name).toBe("Owino");
     expect(r.fresh).toBe(false);

@@ -7,3 +7,12 @@ export function formatNumber(n) {
   const sign = rounded < 0 ? "-" : "";
   return sign + int.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (frac ? "." + frac : "");
 }
+
+const EAT_OFFSET_MS = 3 * 60 * 60 * 1000;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// Day and short month in Uganda time: "15 Oct".
+export function shortDateEat(value) {
+  const d = new Date(new Date(value).getTime() + EAT_OFFSET_MS);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+}

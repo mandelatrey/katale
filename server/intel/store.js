@@ -3,6 +3,16 @@ import { INTEL_CONFIG, VALIDITY_MS } from "./config.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const isPriceTopic = (topic) => topic === "crop_price" || topic === "input_price";
+
+// When a record's validity window starts. A price is as old as its observation,
+// not its fetch (a first fetch brings in months of history); weather is as old
+// as its fetch.
+function validFrom(record) {
+  const at = isPriceTopic(record.topic) && record.observedAt ? record.observedAt : record.fetchedAt;
+  return new Date(at).getTime();
+}
+
 // Insert records, stamping fetchedAt=now and validUntil from the topic window.
 export async function saveRecords(records, { origin }) {
   if (!records.length) return 0;
@@ -11,7 +21,7 @@ export async function saveRecords(records, { origin }) {
     ...r,
     origin,
     fetchedAt,
-    validUntil: new Date(fetchedAt.getTime() + VALIDITY_MS[r.topic]),
+    validUntil: new Date(validFrom({ ...r, fetchedAt }) + VALIDITY_MS[r.topic]),
     ...(origin === "reported" ? { corroborated: r.corroborated ?? false } : {}),
   }));
   const inserted = await IntelRecord.insertMany(docs);
@@ -35,8 +45,20 @@ export function latestSeries({ topic, item, place, since }) {
     .lean();
 }
 
+// Prices are judged on observedAt (fetchedAt if missing), so records stored
+// before validUntil followed observedAt are judged the same way.
 export function isFresh(record, now = new Date()) {
-  return !!record && new Date(record.validUntil).getTime() >= now.getTime();
+  if (!record) return false;
+  if (isPriceTopic(record.topic)) return validFrom(record) + VALIDITY_MS[record.topic] >= now.getTime();
+  return new Date(record.validUntil).getTime() >= now.getTime();
+}
+
+/** Query condition: price records still inside their validity window at `now`. */
+export function freshPriceFilter(topic, now = new Date()) {
+  const since = new Date(now.getTime() - VALIDITY_MS[topic]);
+  return {
+    $or: [{ observedAt: { $gte: since } }, { observedAt: null, fetchedAt: { $gte: since } }],
+  };
 }
 
 export async function pruneWeather(now = new Date()) {
