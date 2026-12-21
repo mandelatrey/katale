@@ -17,6 +17,12 @@ export const INVITE_TEMPLATE = "agribridge_network_invite";
 
 const answerOf = (text) => String(text ?? "").replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
 
+/** Whether a message is a YES or STOP answer, i.e. worth looking for an invite. */
+export function isInviteAnswer(text) {
+  const answer = answerOf(text);
+  return YES.test(answer) || STOP.test(answer);
+}
+
 /**
  * Send the opt-in invite to every member of a network who has a phone, has not
  * been invited, and has not already opted in. Coordinators only reach their own

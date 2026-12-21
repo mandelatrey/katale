@@ -30,7 +30,7 @@ vi.mock("../ai/index.js", () => ({ runAgent: vi.fn() }));
 
 const { default: whatsappRoutes } = await import("../whatsapp/index.js");
 const { default: networkRoutes } = await import("../routes/farmerNetworks.js");
-const { sendNetworkInvites } = await import("../intel/invites.js");
+const { sendNetworkInvites, acceptInvite } = await import("../intel/invites.js");
 
 const MEMBER = "+256700111001";
 const NO_PHONE_NAME = "Auma Joy";
@@ -238,11 +238,44 @@ describe("network invites", () => {
     it("two concurrent YES replies create exactly one user and accept once", async (ctx) => {
       if (!hasMongo()) return ctx.skip();
       await invited();
-      await Promise.all([deliver(MEMBER, "yes"), deliver(MEMBER, "yes")]);
+      waitUntilMock.mockClear();
+      sendOutbound.mockClear();
+      const posts = [0, 1].map((i) =>
+        request(app)
+          .post("/api/whatsapp/webhook")
+          .send({ message: { messageId: `wamid.race.${Date.now()}.${i}`, fromPhoneE164: MEMBER, text: "yes" } }),
+      );
+      await Promise.all(posts);
+      expect(waitUntilMock).toHaveBeenCalledTimes(2);
+      await Promise.all(waitUntilMock.mock.calls.map((c) => c[0]));
+      const replies = sendOutbound.mock.calls.map((c) => c[0].text);
+      expect(replies.filter((r) => r.startsWith("You're in"))).toHaveLength(1);
       expect(await User.countDocuments({ phoneE164: MEMBER })).toBe(1);
       const user = await User.findOne({ phoneE164: MEMBER });
       expect(user.messagingConsent.optedIn).toBe(true);
       expect((await NetworkInvite.findOne({ phoneE164: MEMBER })).status).toBe("accepted");
+    });
+
+    it("acceptInvite called twice in parallel accepts exactly once", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      await invited();
+      const results = await Promise.all([
+        acceptInvite({ phoneE164: MEMBER, text: "yes" }),
+        acceptInvite({ phoneE164: MEMBER, text: "yes" }),
+      ]);
+      expect(results.filter(Boolean)).toHaveLength(1);
+      expect(await User.countDocuments({ phoneE164: MEMBER })).toBe(1);
+    });
+
+    it("a farmer with an active AI session saying yes accepts the invite", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      await invited();
+      await User.create({ name: "Peter O", phoneE164: MEMBER, role: "farmer" });
+      await getSessionStore().save(MEMBER, { state: "ai", data: {}, history: [] });
+      const sent = await deliver(MEMBER, "yes");
+      expect(sent.text).toMatch(/^You're in, \*Peter\*/);
+      expect((await User.findOne({ phoneE164: MEMBER })).messagingConsent.optedIn).toBe(true);
+      await getSessionStore().clear(MEMBER);
     });
 
     it("an existing non-farmer with a sent invite saying yes keeps their consent untouched", async (ctx) => {

@@ -16,7 +16,7 @@ import { claimInboundMessage } from "./idempotency.js";
 import { describeWebhookBody, maskPhone } from "./log.js";
 import { runAgent } from "../ai/index.js";
 import { handleSignup, selfSignupEnabled } from "./signup.js";
-import { acceptInvite } from "../intel/invites.js";
+import { acceptInvite, isInviteAnswer } from "../intel/invites.js";
 import { aiDailyLimit, claimAiMessage } from "./quota.js";
 import * as t from "./templates.js";
 import { ensureDb, dbStatus, describeDbError } from "../lib/db.js";
@@ -190,13 +190,14 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
     const user = await User.findOne({ phoneE164: message.fromPhoneE164 });
     // A member replying to a network invite; works even with self sign-up off.
     // An existing account is only considered when no conversation is pending
-    // (e.g. awaiting_order_confirmation), so a "yes" meant for that isn't taken.
+    // (an awaiting_* state, e.g. awaiting_order_confirmation), so a "yes" meant for that isn't taken.
     let invited = null;
     if (!user) {
       invited = await acceptInvite({ phoneE164: message.fromPhoneE164, text: message.text });
-    } else if (!user.blocked && !user.messagingConsent?.optedIn) {
+    } else if (!user.blocked && !user.messagingConsent?.optedIn && isInviteAnswer(message.text)) {
+      // idle and "ai" (saved after every AI turn) are not pending; awaiting_* are.
       const pending = await getSessionStore().load(message.fromPhoneE164);
-      if (!pending || !pending.state || pending.state === "idle") {
+      if (!/^awaiting_/.test(pending?.state ?? "")) {
         invited = await acceptInvite({ phoneE164: message.fromPhoneE164, text: message.text, user });
       }
     }
