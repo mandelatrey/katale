@@ -142,6 +142,47 @@ describe("network invites", () => {
       expect(retry.sent).toBe(1);
     });
 
+    it("skips farmers who sent STOP (inactive) and blocked farmers", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      const net = await makeNetwork();
+      await User.create({ name: "Peter", phoneE164: MEMBER, role: "farmer", active: false });
+      await User.create({ name: "Grace", phoneE164: "+256700111002", role: "farmer", blocked: true });
+      const send = vi.fn(async () => {});
+      const res = await sendNetworkInvites({ networkId: String(net._id), actor: { userId: null, role: "admin" } }, { send });
+      expect(res).toEqual({ sent: 0, skipped: 3, failed: 0 });
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("skips a phone that declined another network's invite", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      const first = await makeNetwork({ name: "First" });
+      await NetworkInvite.create({ network: first._id, phoneE164: MEMBER, memberId: first.members[0]._id, status: "declined", copy: "x" });
+      const second = await makeNetwork({ name: "Second" });
+      const send = vi.fn(async () => {});
+      const res = await sendNetworkInvites({ networkId: String(second._id), actor: { userId: null, role: "admin" } }, { send });
+      expect(res).toEqual({ sent: 1, skipped: 2, failed: 0 });
+      expect(send.mock.calls.map((c) => c[0].to)).toEqual(["+256700111002"]);
+    });
+
+    it("writes the invite as 'sending' before the send, so a killed request cannot invite twice", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      const net = await makeNetwork({ members: [{ name: "Peter Okello", phoneE164: MEMBER }] });
+      const statusAtSend = [];
+      const send = vi.fn(async ({ to }) => {
+        statusAtSend.push((await NetworkInvite.findOne({ network: net._id, phoneE164: to }).lean())?.status);
+      });
+      const actor = { userId: null, role: "admin" };
+      expect(await sendNetworkInvites({ networkId: String(net._id), actor }, { send })).toEqual({ sent: 1, skipped: 0, failed: 0 });
+      expect(statusAtSend).toEqual(["sending"]);
+      expect((await NetworkInvite.findOne({ phoneE164: MEMBER })).status).toBe("sent");
+
+      // A request killed after the send leaves "sending": the member is not invited again,
+      // and a YES does not accept an invite that may never have arrived.
+      await NetworkInvite.updateOne({ phoneE164: MEMBER }, { $set: { status: "sending" } });
+      expect(await sendNetworkInvites({ networkId: String(net._id), actor }, { send })).toEqual({ sent: 0, skipped: 1, failed: 0 });
+      expect(await acceptInvite({ phoneE164: MEMBER, text: "yes" })).toBeNull();
+    });
+
     it("route: sends through the Meta template, and a coordinator cannot invite for another network", async (ctx) => {
       if (!hasMongo()) return ctx.skip();
       const coordPhone = "+256701555000";

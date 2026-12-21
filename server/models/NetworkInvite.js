@@ -9,7 +9,8 @@ const networkInviteSchema = new mongoose.Schema({
   memberId: { type: mongoose.Schema.Types.ObjectId, required: true },
   invitedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   sentAt: { type: Date, default: Date.now },
-  status: { type: String, enum: ["sent", "accepted", "declined"], default: "sent" },
+  // "sending": written before the template goes out; only "sent" can be accepted.
+  status: { type: String, enum: ["sending", "sent", "accepted", "declined"], default: "sent" },
   copy: { type: String, required: true },
 });
 

@@ -46,13 +46,17 @@ export async function sendNetworkInvites(
       (i) => i.phoneE164,
     ),
   );
-  // Existing accounts that can't use an invite: already opted in, or not a
-  // farmer (coordinators and staff never receive alerts).
+  // Phones that must not get an invite: accounts that already opted in, that
+  // are not farmers (coordinators and staff never receive alerts), that sent
+  // STOP (inactive) or are blocked; and phones that declined any network's invite.
   const unavailable = new Set(
-    (await User.find({ phoneE164: { $in: phones } }, "phoneE164 role messagingConsent.optedIn").lean())
-      .filter((u) => u.messagingConsent?.optedIn || u.role !== "farmer")
+    (await User.find({ phoneE164: { $in: phones } }, "phoneE164 role active blocked messagingConsent.optedIn").lean())
+      .filter((u) => u.messagingConsent?.optedIn || u.role !== "farmer" || u.active === false || u.blocked)
       .map((u) => u.phoneE164),
   );
+  for (const phone of await NetworkInvite.distinct("phoneE164", { phoneE164: { $in: phones }, status: "declined" })) {
+    unavailable.add(phone);
+  }
 
   let sent = 0;
   let skipped = 0;
@@ -64,27 +68,33 @@ export async function sendNetworkInvites(
       continue;
     }
     invited.add(phone); // the same number listed twice is invited once
+    // Write the invite first: the unique (network, phone) index means a request
+    // killed after the send cannot invite this member a second time.
+    let invite;
+    try {
+      invite = await NetworkInvite.create({
+        network: network._id,
+        phoneE164: phone,
+        memberId: member._id,
+        invitedBy: actor?.userId || undefined,
+        status: "sending",
+        copy,
+      });
+    } catch (err) {
+      if (err?.code !== 11000) throw err;
+      skipped++; // a parallel call invited them first
+      continue;
+    }
     try {
       await send({ to: phone, name: INVITE_TEMPLATE, params: [who, group] });
     } catch (err) {
       failed++;
       console.error(`[invites] send to ${maskPhone(phone)} failed: ${err?.message}`);
-      invited.delete(phone);
+      await NetworkInvite.deleteOne({ _id: invite._id });
       continue;
     }
-    try {
-      await NetworkInvite.create({
-        network: network._id,
-        phoneE164: phone,
-        memberId: member._id,
-        invitedBy: actor?.userId || undefined,
-        copy,
-      });
-      sent++;
-    } catch (err) {
-      if (err?.code !== 11000) throw err;
-      skipped++; // a parallel call invited them first
-    }
+    await NetworkInvite.updateOne({ _id: invite._id }, { $set: { status: "sent", sentAt: new Date() } });
+    sent++;
   }
   return { sent, skipped, failed };
 }
