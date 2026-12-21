@@ -16,6 +16,7 @@ import { claimInboundMessage } from "./idempotency.js";
 import { describeWebhookBody, maskPhone } from "./log.js";
 import { runAgent } from "../ai/index.js";
 import { handleSignup, selfSignupEnabled } from "./signup.js";
+import { acceptInvite } from "../intel/invites.js";
 import { aiDailyLimit, claimAiMessage } from "./quota.js";
 import * as t from "./templates.js";
 import { ensureDb, dbStatus, describeDbError } from "../lib/db.js";
@@ -187,7 +188,13 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
 
   try {
     const user = await User.findOne({ phoneE164: message.fromPhoneE164 });
-    if (!user && selfSignupEnabled()) {
+    // A member replying to a network invite; works even with self sign-up off.
+    const invited = !user || (!user.blocked && !user.messagingConsent?.optedIn)
+      ? await acceptInvite({ phoneE164: message.fromPhoneE164, text: message.text, user })
+      : null;
+    if (invited) {
+      reply = invited.reply;
+    } else if (!user && selfSignupEnabled()) {
       // Unknown number: the sign-up questions. No AI, no account data.
       const session = await getSessionStore().load(message.fromPhoneE164);
       ({ reply, nextSession } = await handleSignup({ message, session }));

@@ -95,6 +95,32 @@ export function signupComplete({ first_name, optedIn, networks = [] }) {
   return lines.join("\n");
 }
 
+// ── Network member invites (see intel/invites.js) ───────────────────────────
+
+/** Params for `agribridge_network_invite`: {{1}} who invited, {{2}} network. Single-line. */
+export function networkInviteParams({ inviter, network }) {
+  const oneLine = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+  return [oneLine(inviter) || "Agribridge", oneLine(network)];
+}
+
+/** The rendered template text; stored as the member's consent copy. */
+export function networkInviteCopy({ inviter, network }) {
+  const [who, group] = networkInviteParams({ inviter, network });
+  return (
+    `${who} added you to ${group} on Agribridge.\n` +
+    `We can send you weather and price alerts for your crops.\n` +
+    `Reply YES to join, or STOP to say no.`
+  );
+}
+
+/** Reply when an invited member says YES. */
+export function inviteAccepted({ first_name, network }) {
+  return (
+    `You're in, *${first_name}*. We'll send weather and price alerts for ${String(network).replace(/\s+/g, " ").trim()}'s crops.\n` +
+    `Reply *STOP* any time to stop.`
+  );
+}
+
 export function signupStopped() {
   return `Okay, we won't message you. Send us any message if you'd like to join later.`;
 }

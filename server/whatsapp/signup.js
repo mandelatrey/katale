@@ -24,8 +24,8 @@ export const SIGNUP_STATES = {
 };
 
 const IDLE = { state: "idle", data: {} };
-const STOP = /^(stop|cancel|unsubscribe|quit)$/i;
-const YES = /^(yes|y|yeah|yep|yes please|ok|okay|sure|ndiyo|yee|ye)$/i;
+export const STOP = /^(stop|cancel|unsubscribe|quit)$/i;
+export const YES = /^(yes|y|yeah|yep|yes please|ok|okay|sure|ndiyo|yee|ye)$/i;
 const SKIP = /^skip$/i;
 const NO = /^(no|n|nope|no thanks|not now|hapana|nedda)$/i;
 // Words people send instead of a name or district.

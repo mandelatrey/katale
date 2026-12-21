@@ -9,6 +9,7 @@ import {
   updateFarmerNetworkMember,
   removeFarmerNetworkMember,
 } from "../services/farmerNetworks.js";
+import { sendNetworkInvites } from "../intel/invites.js";
 import { handler, actorFromRequest } from "../lib/routeAdapter.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { requireRole } from "../middleware/requireRole.js";
@@ -66,6 +67,12 @@ router.post(
     );
     res.status(201).json(network);
   }),
+);
+
+// Ask members with a phone to opt in to WhatsApp alerts (once each).
+router.post(
+  "/:id/invites",
+  handler((req) => sendNetworkInvites({ networkId: req.params.id, actor: actorFromRequest(req) })),
 );
 
 router.put(
