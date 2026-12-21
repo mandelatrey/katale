@@ -10,6 +10,9 @@ Interactive map showing Uganda's agricultural markets with real-time commodity p
 - Compare prices across locations
 - Transport cost estimates between markets
 - Price trend charts
+- Farm intel feed: daily weather forecasts and weekly crop and fertilizer
+  prices for each farmer network, WhatsApp alerts for farmers, and a
+  weather-and-prices card for coordinators (see "Farm intel feed")
 
 ## Quick Start
 
@@ -71,6 +74,11 @@ DB from scratch, `docker compose down -v` deletes the volume and
 | GET /api/prices/compare/:commodity | Compare prices across markets |
 | GET /api/prices/transport/:fromId/:toId | Estimate transport costs |
 | GET /api/prices/history/:commodity | Get price history |
+| GET /api/intel/networks/:id | A network's stored weather, prices and harvest outlook (admin, staff, its coordinator) |
+| GET /api/intel/freshness | When each intel job last succeeded, and its last errors |
+| POST /api/intel/reports/:id/confirm | Confirm a coordinator's price report (admin, staff) |
+| POST /api/farmer-networks/:id/invites | Invite a network's members to WhatsApp alerts |
+| GET /api/jobs/:name | Run a scheduled job: `weather`, `prices` or `alerts` (needs `CRON_SECRET`) |
 
 ## Environment Variables
 
@@ -139,8 +147,8 @@ at `/api/whatsapp`:
   signed with `META_APP_SECRET` (checked in production).
 - `GET  /api/whatsapp/health`: whether the database and AI are reachable.
 
-**Joining:** a number that doesn't belong to a User is asked three
-questions (name, district, and whether they want price updates and alerts)
+**Joining:** a number that doesn't belong to a User is asked its name,
+district, whether it wants price updates and alerts, and what it grows
 and then gets a farmer account (`server/whatsapp/signup.js`). No AI runs
 during sign-up. The account is marked `signupChannel: "whatsapp"` and
 `phoneVerified: true`, and the consent wording they answered is stored.
@@ -152,7 +160,17 @@ else goes to the OpenRouter tool-using agent
 (`server/ai/openrouter-agent.js`), with the keyword router as fallback.
 Everyone but admins gets 20 AI answers a day (`server/whatsapp/quota.js`,
 Uganda time); past that, keyword commands such as PRICE and STOCK still
-work.
+work. The agent answers weather and price questions from the farm intel
+store and says how old the data is (see "Farm intel feed").
+
+**Alert settings:** WEEKLY turns on a Monday summary for the farmer's crops;
+LESS turns off price alerts and the weekly summary, leaving weather warnings.
+
+**Network invites and price reports:** staff and coordinators can invite a
+network's members from its card; a member who replies YES becomes an opted-in
+farmer, with the invite wording stored as their consent. Coordinators can
+text a price (`DAP 50kg 165000 Luwero`); it shows as "reported" until a second
+report agrees or staff confirm it.
 
 **Blocking:** admins can block a user on the Users page. The bot then
 ignores that number and the user can't log in. STOP only pauses messages,
