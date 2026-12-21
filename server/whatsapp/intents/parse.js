@@ -43,7 +43,7 @@ function exactCommand(text) {
   return null;
 }
 
-function extractArgs(intent, text) {
+export function extractArgs(intent, text) {
   switch (intent) {
     case "price_check": {
       const args = {};

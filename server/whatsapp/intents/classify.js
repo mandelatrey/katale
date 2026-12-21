@@ -21,7 +21,11 @@ const RULES = {
   latest_statement: [[/\b(latest\s+)?statements?\b|\bbalance\b/i, 0.82]],
   create_transaction: [[/\b(buy|sell|create\s+(a\s+)?transaction|new\s+transaction)\b/i, 0.85]],
   // "DAP 50kg 165000 Luwero": the shape is the signal, parseReport is the test.
-  report_price: [[{ test: (text) => parseReport(text) !== null }, 0.95]],
+  // Text that says "price" is more likely a question; it scores below report_price's minimum.
+  report_price: [
+    [{ test: (text) => parseReport(text) !== null && !/\bprices?\b/i.test(text) }, 0.95],
+    [{ test: (text) => parseReport(text) !== null }, 0.85],
+  ],
   cancel_transaction: [[/\bcancel\s+(TXN-\d+|[0-9a-f]{24})\b/i, 0.99]],
 };
 

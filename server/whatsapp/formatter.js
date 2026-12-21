@@ -98,9 +98,6 @@ export function formatReply(result) {
     case "cancel_transaction":
       return `Transaction ${result.transaction?.transactionId ?? ""} cancelled.`.trim();
 
-    case "not_permitted":
-      return "Only coordinators and the Agribridge team can report prices.";
-
     case "report_recorded": {
       const district = result.district.charAt(0).toUpperCase() + result.district.slice(1);
       return `Thanks. Recorded ${result.item} ${result.unit} at ${formatNumber(result.price)} in ${district}. It shows as "reported" until confirmed.`;

@@ -8,7 +8,7 @@ import { classifyIntent } from "./intents/classify.js";
 import { parseReport } from "../intel/reports.js";
 import { parseCrops, isBareCropList } from "../intel/crops.js";
 import { labelFor } from "../intel/rules.js";
-import { route } from "./router.js";
+import { route, canReportPrice } from "./router.js";
 import { getSessionStore } from "./sessions.js";
 import { formatReply } from "./formatter.js";
 import { metaProvider as provider } from "./providers/meta.js";
@@ -249,11 +249,13 @@ async function buildReply(ctx) {
     }
   }
 
-  // A price report ("DAP 50kg 165000 Luwero") is handled by the router, never the
-  // AI: only coordinators and staff may file one, and the shape is unambiguous.
+  // A price report ("DAP 50kg 165000 Luwero") from a coordinator or the team is
+  // handled by the router, never the AI.
   // The AI's chat session is left as it was.
+  // Anyone else, or an item we don't know ("sold 50kg 20000 in Kampala"), is an
+  // ordinary message and carries on to the AI.
   const report = parseReport(text);
-  if (report) {
+  if (report && (await canReportPrice(user, report))) {
     const result = await route({
       ...ctx,
       session: null,

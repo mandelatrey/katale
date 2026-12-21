@@ -40,6 +40,17 @@ async function resolveItem(itemText) {
   throw new HttpError(400, "Unknown item");
 }
 
+// True when the item text names an active Input or Commodity.
+export async function itemResolves(itemText) {
+  try {
+    await resolveItem(itemText);
+    return true;
+  } catch (err) {
+    if (err instanceof HttpError) return false;
+    throw err;
+  }
+}
+
 export async function recordReport({ parsed, user, fetchImpl }) {
   // Resolve the item first so a bad item never costs a geocode call.
   const item = await resolveItem(parsed.itemText);
@@ -72,6 +83,7 @@ export async function recordReport({ parsed, user, fetchImpl }) {
     place: placeKey,
     observedAt,
   }).sort({ _id: -1 });
+  if (!record) throw new Error("Price report was saved but could not be read back");
   await corroborate(record);
   // Plain object (re-read so `corroborated` is current) plus the item's label for the reply.
   const fresh = await IntelRecord.findById(record._id).lean();

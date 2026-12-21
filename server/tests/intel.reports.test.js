@@ -124,21 +124,36 @@ describe("coordinator price reports", () => {
     expect((await confirmReport(rec._id, u.staff)).corroborated).toBe(true);
   });
 
-  it("router: coordinator gets the exact reply, farmer is refused and nothing saved", async (ctx) => {
+  it("router: coordinator gets the exact reply", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
-    const text = "DAP 50kg 165000 Luwero";
-    const ok = await route({ message: { text }, user: u.c1, session: null, actor: {} });
+    const ok = await route({ message: { text: "DAP 50kg 165000 Luwero" }, user: u.c1, session: null, actor: {} });
     expect(formatReply(ok)).toBe(
       'Thanks. Recorded DAP 50 kg at 165,000 in Luwero. It shows as "reported" until confirmed.',
     );
-    await IntelRecord.deleteMany({});
-    const no = await route({ message: { text }, user: u.farmer, session: null, actor: {} });
-    expect(no.kind).toBe("not_permitted");
-    expect(formatReply(no)).toBe("Only coordinators and the Agribridge team can report prices.");
+  });
+
+  it("router: a farmer's or unknown-item report-shaped message is not recorded", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const farmer = await route({ message: { text: "DAP 50kg 165000 Luwero" }, user: u.farmer, session: null, actor: {} });
+    expect(farmer.kind).toBe("unknown");
+    const sold = await route({ message: { text: "sold 50kg 20000 in Kampala" }, user: u.c1, session: null, actor: {} });
+    expect(sold.kind).toBe("unknown");
     expect(await IntelRecord.countDocuments()).toBe(0);
   });
 
-  it("router: keyword path (no intent override) handles a report; unknown place is explained", async (ctx) => {
+  it("router: 'what's the price of maize 1kg 1200 Kampala' is a price question for everyone", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const text = "what's the price of maize 1kg 1200 Kampala";
+    expect(classifyIntent(text).intent).toBe("price_check");
+    for (const user of [u.c1, u.farmer]) {
+      const r = await route({ message: { text }, user, session: null, actor: {} });
+      // Handled as price_check (its extractor asks which commodity for this phrasing), not recorded.
+      expect(r.kind).toBe("prompt_commodity");
+    }
+    expect(await IntelRecord.countDocuments()).toBe(0);
+  });
+
+  it("router: keyword path handles a staff report; unknown place is explained", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
     const via = await route({ message: { text: "DAP 50kg 165000 Luwero" }, user: u.staff, session: null, actor: {} });
     expect(via.kind).toBe("report_recorded");

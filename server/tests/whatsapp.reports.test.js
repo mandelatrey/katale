@@ -37,7 +37,7 @@ async function deliver(from, text) {
 }
 
 describe("WhatsApp price reports", () => {
-  it("coordinator report is recorded without calling the AI; farmer is refused", async (ctx) => {
+  it("coordinator report skips the AI; other report-shaped messages reach it", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
     process.env.OPENROUTER_API_KEY = "test";
     await seedPlaces({ luwero: "0.8,32.5" });
@@ -49,11 +49,13 @@ describe("WhatsApp price reports", () => {
       'Thanks. Recorded DAP 50 kg at 165,000 in Luwero. It shows as "reported" until confirmed.',
     );
     expect(await IntelRecord.countDocuments()).toBe(1);
-    expect(await deliver("+256770000002", "DAP 50kg 165000 Luwero")).toBe(
-      "Only coordinators and the Agribridge team can report prices.",
-    );
-    expect(await IntelRecord.countDocuments()).toBe(1);
     expect(runAgentMock).not.toHaveBeenCalled();
-    expect(await deliver("+256770000001", "how are you")).toBe("AI reply");
+
+    // Farmer, or an item that doesn't resolve: ordinary message, goes to the AI.
+    expect(await deliver("+256770000002", "DAP 50kg 165000 Luwero")).toBe("AI reply");
+    expect(runAgentMock).toHaveBeenCalledTimes(1);
+    expect(await deliver("+256770000001", "sold 50kg 20000 in Kampala")).toBe("AI reply");
+    expect(runAgentMock).toHaveBeenCalledTimes(2);
+    expect(await IntelRecord.countDocuments()).toBe(1);
   });
 });

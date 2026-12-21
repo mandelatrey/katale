@@ -1,11 +1,13 @@
-import { parseIntentAsync } from "./intents/parse.js";
+import { parseIntentAsync, extractArgs } from "./intents/parse.js";
+import { classifyIntent } from "./intents/classify.js";
+import { INTENT_REGISTRY } from "./intents/registry.js";
 import { listLatestPrices } from "../services/commodities.js";
 import { listMarkets, listNearbyMarkets } from "../services/markets.js";
 import { permittedTransaction, scopedPayments } from "../ai/tools.js";
 import { accessLevel, canManageTransactions } from "../ai/access.js";
 import { listStatements } from "../services/statements.js";
 import { listSourcingDemand, updateTransaction } from "../services/transactions.js";
-import { recordReport } from "../intel/reports.js";
+import { recordReport, itemResolves } from "../intel/reports.js";
 import { HttpError } from "../lib/errors.js";
 import User from "../models/User.js";
 
@@ -21,7 +23,10 @@ const IDLE = { state: "idle", data: {} };
  */
 export async function route(ctx) {
   // `ctx.intent` lets a caller that already recognised the message skip classification.
-  const intent = ctx.intent ?? (await parseIntentAsync(ctx.message.text, ctx.session));
+  let intent = ctx.intent ?? (await parseIntentAsync(ctx.message.text, ctx.session));
+  if (intent.kind === "report_price" && !(await canReportPrice(ctx.user, intent.args))) {
+    intent = fallbackIntent(ctx.message.text);
+  }
 
   const { actor, user } = ctx;
 
@@ -50,7 +55,7 @@ export async function route(ctx) {
         return await handleLatestStatement(user, actor);
 
       case "report_price":
-        return await handleReportPrice(intent.args ?? {}, user);
+        return await handleReportPrice(intent.args, user);
 
       case "cancel_transaction":
         return await handleCancelTransaction(intent.args ?? {}, user, actor);
@@ -284,9 +289,21 @@ async function handleCancelTransaction(args, user, actor) {
 
 const PRICE_REPORTERS = ["coordinator", "staff", "admin"];
 
+// Only coordinators and the team file reports, and only for an item we know;
+// anything else is an ordinary message that merely looks like a report.
+export async function canReportPrice(user, parsed) {
+  return PRICE_REPORTERS.includes(user?.role) && !!parsed?.itemText && (await itemResolves(parsed.itemText));
+}
+
+// A report-shaped message that isn't a report: a price question if it reads like one.
+function fallbackIntent(text) {
+  const { intent, confidence, alternatives } = classifyIntent(text);
+  const priceConfidence = intent === "price_check" ? confidence : alternatives.find((a) => a.intent === "price_check")?.confidence ?? 0;
+  if (priceConfidence < INTENT_REGISTRY.price_check.minConfidence) return { kind: "unknown" };
+  return { kind: "price_check", args: extractArgs("price_check", text) };
+}
+
 async function handleReportPrice(parsed, user) {
-  if (!parsed.itemText) return { kind: "unknown", nextSession: IDLE };
-  if (!PRICE_REPORTERS.includes(user?.role)) return { kind: "not_permitted", nextSession: IDLE };
   try {
     const record = await recordReport({ parsed, user });
     return {
