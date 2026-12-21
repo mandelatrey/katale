@@ -3,7 +3,13 @@ import { timingSafeEqual } from "node:crypto";
 import { waitUntil as vercelWaitUntil } from "@vercel/functions";
 import { runJob } from "../jobs/runner.js";
 
-const MAX_HOPS = 5;
+const DEFAULT_MAX_HOPS = 20;
+
+/** How many continuations one scheduled call may chain (JOB_MAX_HOPS, default 20). */
+function maxHops() {
+  const n = Number.parseInt(process.env.JOB_MAX_HOPS, 10);
+  return Number.isFinite(n) && n >= 0 ? n : DEFAULT_MAX_HOPS;
+}
 
 function authorised(req) {
   const secret = process.env.CRON_SECRET;
@@ -46,7 +52,7 @@ export function createJobsRouter({
 
     // Best effort: keep going in a fresh invocation. Otherwise the next
     // scheduled run resumes from the saved cursor.
-    if (run.status === "partial" && hop < MAX_HOPS) {
+    if (run.status === "partial" && hop < maxHops()) {
       const url = `${originOf(req)}/api/jobs/${encodeURIComponent(name)}?hop=${hop + 1}`;
       waitUntil(
         Promise.resolve(fetchImpl(url, { headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` } })).catch((err) =>

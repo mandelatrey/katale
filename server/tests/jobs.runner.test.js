@@ -56,9 +56,63 @@ describe("runJob", () => {
       cursor: { n: 1 },
       startedAt: new Date(Date.now() - 36 * 3600 * 1000),
     });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const run = await runJob("noop", { budgetMs: 0, deps });
     expect(String(run._id)).not.toBe(String(old._id));
     expect(run.cursor).toEqual({ n: 1 });
+    // The unfinished earlier run is noted on the new one (shown on the freshness endpoint).
+    expect(run.counts.previousIncomplete).toBe(true);
+    expect(run.errors[0]).toMatch(/previous noop run .* did not finish/);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it("does not flag previousIncomplete when the earlier run finished", async () => {
+    const deps = { jobs: { noop: threeChunkJob() } };
+    await JobRun.create({ job: "noop", status: "done", startedAt: new Date(Date.now() - 36 * 3600 * 1000) });
+    const run = await runJob("noop", { budgetMs: 0, deps });
+    expect(run.counts.previousIncomplete).toBeUndefined();
+    expect(run.errors).toEqual([]);
+  });
+
+  it("a job with resumeAcrossDays resumes a partial run from an earlier day", async () => {
+    const deps = { jobs: { noop: { ...threeChunkJob(), resumeAcrossDays: true } } };
+    const old = await JobRun.create({
+      job: "noop",
+      status: "partial",
+      cursor: { n: 1 },
+      counts: { chunks: 1 },
+      startedAt: new Date(Date.now() - 3 * 24 * 3600 * 1000),
+    });
+    const run = await runJob("noop", { budgetMs: 5000, deps });
+    expect(String(run._id)).toBe(String(old._id));
+    expect(run.status).toBe("done");
+    expect(run.counts).toEqual({ chunks: 3 });
+  });
+
+  it("a job's day can start at its own offset (alerts: Kampala midnight)", async () => {
+    const job = { ...threeChunkJob(), dayOffsetMs: 3 * 3600 * 1000 };
+    const deps = { jobs: { noop: job } };
+    const now = () => Date.parse("2026-12-21T22:00:00Z"); // 01:00 EAT on 22 Dec
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const sameEatDay = await JobRun.create({ job: "noop", status: "partial", cursor: { n: 1 }, startedAt: new Date("2026-12-21T21:30:00Z") });
+    let run = await runJob("noop", { budgetMs: 0, now, deps });
+    expect(String(run._id)).toBe(String(sameEatDay._id));
+
+    await JobRun.deleteMany({});
+    await JobRun.create({ job: "noop", status: "partial", cursor: { n: 1 }, startedAt: new Date("2026-12-21T20:30:00Z") }); // 23:30 EAT on 21 Dec
+    run = await runJob("noop", { budgetMs: 0, now, deps });
+    expect(run.cursor).toEqual({ n: 1 }); // a new run
+    expect(run.counts.previousIncomplete).toBe(true);
+    warn.mockRestore();
+  });
+
+  it("weather and prices resume across days; alerts starts a new run each Kampala day", async () => {
+    const { JOBS } = await import("../jobs/index.js");
+    expect(JOBS.weather.resumeAcrossDays).toBe(true);
+    expect(JOBS.prices.resumeAcrossDays).toBe(true);
+    expect(JOBS.alerts.resumeAcrossDays).toBeFalsy();
+    expect(JOBS.alerts.dayOffsetMs).toBe(3 * 3600 * 1000);
   });
 
   it("resumes a stale running run from its cursor", async () => {
@@ -173,12 +227,50 @@ describe("GET /api/jobs/:name", () => {
     expect(fetchImpl.mock.calls[0][0]).toBe("https://farm.example.com/api/jobs/noop?hop=1");
   });
 
-  it("no self-fetch at hop 5", async () => {
+  it("continues at hop 5; no self-fetch at the default cap of 20", async () => {
     const { app, fetchImpl, waitUntil } = makeApp();
-    const res = await request(app).get("/api/jobs/noop?hop=5").set(auth);
+    await request(app).get("/api/jobs/noop?hop=5").set(auth);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    fetchImpl.mockClear();
+    waitUntil.mockClear();
+    await JobRun.deleteMany({});
+    const res = await request(app).get("/api/jobs/noop?hop=20").set(auth);
     expect(res.body.status).toBe("partial");
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(waitUntil).not.toHaveBeenCalled();
+  });
+
+  it("JOB_MAX_HOPS sets the cap", async () => {
+    vi.stubEnv("JOB_MAX_HOPS", "3");
+    try {
+      const { app, fetchImpl } = makeApp();
+      await request(app).get("/api/jobs/noop?hop=2").set(auth);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      fetchImpl.mockClear();
+      await request(app).get("/api/jobs/noop?hop=3").set(auth);
+      expect(fetchImpl).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("chains hops until the job is done, one chunk per call", async () => {
+    const chunks = 15;
+    const step = vi.fn(async (cursor) => {
+      const n = (cursor?.n ?? 0) + 1;
+      return { cursor: { n }, done: n >= chunks, counts: { chunks: 1 } };
+    });
+    const pending = [];
+    let app;
+    const fetchImpl = vi.fn(async (url) => request(app).get(new URL(url).pathname + new URL(url).search).set(auth));
+    ({ app } = makeApp({ jobs: { noop: { name: "noop", step } }, fetchImpl, waitUntil: (p) => pending.push(p) }));
+    await request(app).get("/api/jobs/noop").set(auth);
+    while (pending.length) await pending.shift();
+    expect(step).toHaveBeenCalledTimes(chunks);
+    expect(fetchImpl).toHaveBeenCalledTimes(chunks - 1);
+    const run = await JobRun.findOne({ job: "noop" }).lean();
+    expect(run.status).toBe("done");
+    expect(run.counts.chunks).toBe(chunks);
   });
 
   it("no self-fetch when the job finishes", async () => {

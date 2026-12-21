@@ -199,6 +199,7 @@ WFP_UGA_CSV_URL=           # optional; defaults to the WFP Uganda food prices CS
 AFRICAFERTILIZER_CSV_URL=  # optional; input prices are skipped (and logged in the job run) until it is set
 META_TEMPLATE_LANG=        # optional; language code the templates were approved in, default en
 JOB_TIME_BUDGET_MS=        # optional; how long one job call works before saving a cursor, default 8000. Keep it well below the function time limit (see below)
+JOB_MAX_HOPS=              # optional; how many times one scheduled call may continue itself in a fresh invocation, default 20
 JOBS_EVERY=                # optional, local only; e.g. 2m runs all jobs on a timer. Ignored when NODE_ENV=production
 ```
 
@@ -269,8 +270,13 @@ download alone can exceed it.
   curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/jobs/weather
   ```
   A call works for `JOB_TIME_BUDGET_MS`, then saves its place and continues
-  in the background; calling again resumes it. Runs are recorded in the
-  `jobruns` collection.
+  in a fresh invocation, up to `JOB_MAX_HOPS` times; calling again resumes
+  it. An unfinished `weather` or `prices` run carries on at the next call,
+  even on a later day. `alerts` starts a new run every Kampala day; if the
+  previous day's run didn't finish, the new run says so
+  (`counts.previousIncomplete` on the run, and a line in `lastErrors` from
+  `GET /api/intel/freshness`).
+  Runs are recorded in the `jobruns` collection.
 - **Faster than once a day in testing:** Vercel Hobby runs each cron at most
   once a day, and may fire it any time within the scheduled hour. For
   more frequent runs, point an external scheduler such as

@@ -119,6 +119,7 @@ async function persist(adapter, chunk) {
 // Cursor { i: adapter index, offset: observations done, items } — items are fixed on the first step.
 export const pricesJob = {
   name: "prices",
+  resumeAcrossDays: true, // an unfinished run carries on the next day
   async step(cursor, { now = () => Date.now(), deps = {} } = {}) {
     const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
     const chunkSize = deps.priceChunkSize ?? DEFAULT_CHUNK;

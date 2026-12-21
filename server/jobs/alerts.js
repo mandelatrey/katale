@@ -64,6 +64,8 @@ function weeklySummary(cropPrices, forecast, day) {
 
 export const alertsJob = {
   name: "alerts",
+  // A new run every Kampala day (the AlertLog day); yesterday's unfinished run is noted, not resumed.
+  dayOffsetMs: EAT_OFFSET_MS,
   async step(cursor, { now = () => Date.now(), deps = {} } = {}) {
     const send = deps.send ?? ((msg) => metaProvider.sendTemplate(msg));
     const cap = deps.dailySendCap ?? INTEL_CONFIG.dailySendCap;

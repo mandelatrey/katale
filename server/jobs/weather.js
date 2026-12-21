@@ -21,6 +21,7 @@ function weatherRecords(cells, forecasts, observedAt) {
 // One batched fetch per step. Cursor { cells: [{id,lat,lng}], i } is built on the first step.
 export const weatherJob = {
   name: "weather",
+  resumeAcrossDays: true, // an unfinished run carries on the next day
   async step(cursor, { now = () => Date.now(), deps = {} } = {}) {
     const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
     let state = cursor;
