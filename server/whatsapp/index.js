@@ -189,11 +189,21 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
   try {
     const user = await User.findOne({ phoneE164: message.fromPhoneE164 });
     // A member replying to a network invite; works even with self sign-up off.
-    const invited = !user || (!user.blocked && !user.messagingConsent?.optedIn)
-      ? await acceptInvite({ phoneE164: message.fromPhoneE164, text: message.text, user })
-      : null;
+    // An existing account is only considered when no conversation is pending
+    // (e.g. awaiting_order_confirmation), so a "yes" meant for that isn't taken.
+    let invited = null;
+    if (!user) {
+      invited = await acceptInvite({ phoneE164: message.fromPhoneE164, text: message.text });
+    } else if (!user.blocked && !user.messagingConsent?.optedIn) {
+      const pending = await getSessionStore().load(message.fromPhoneE164);
+      if (!pending || !pending.state || pending.state === "idle") {
+        invited = await acceptInvite({ phoneE164: message.fromPhoneE164, text: message.text, user });
+      }
+    }
     if (invited) {
       reply = invited.reply;
+      // Drop any half-finished self sign-up; the invite settled it.
+      if (!user) nextSession = { state: "idle", data: {} };
     } else if (!user && selfSignupEnabled()) {
       // Unknown number: the sign-up questions. No AI, no account data.
       const session = await getSessionStore().load(message.fromPhoneE164);

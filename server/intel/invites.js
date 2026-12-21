@@ -40,10 +40,12 @@ export async function sendNetworkInvites(
       (i) => i.phoneE164,
     ),
   );
-  const consented = new Set(
-    (
-      await User.find({ phoneE164: { $in: phones }, "messagingConsent.optedIn": true }, "phoneE164").lean()
-    ).map((u) => u.phoneE164),
+  // Existing accounts that can't use an invite: already opted in, or not a
+  // farmer (coordinators and staff never receive alerts).
+  const unavailable = new Set(
+    (await User.find({ phoneE164: { $in: phones } }, "phoneE164 role messagingConsent.optedIn").lean())
+      .filter((u) => u.messagingConsent?.optedIn || u.role !== "farmer")
+      .map((u) => u.phoneE164),
   );
 
   let sent = 0;
@@ -51,7 +53,7 @@ export async function sendNetworkInvites(
   let failed = 0;
   for (const member of members) {
     const phone = member.phoneE164;
-    if (!phone || invited.has(phone) || consented.has(phone)) {
+    if (!phone || invited.has(phone) || unavailable.has(phone)) {
       skipped++;
       continue;
     }
@@ -60,7 +62,6 @@ export async function sendNetworkInvites(
       await send({ to: phone, name: INVITE_TEMPLATE, params: [who, group] });
     } catch (err) {
       failed++;
-      skipped++;
       console.error(`[invites] send to ${maskPhone(phone)} failed: ${err?.message}`);
       invited.delete(phone);
       continue;
@@ -104,8 +105,13 @@ async function acceptedUser(invite, existing) {
     });
   } catch (err) {
     // Two replies raced: the first already created the account.
-    if (err?.code === 11000) return User.findOne({ phoneE164: invite.phoneE164 });
-    throw err;
+    if (err?.code !== 11000) throw err;
+    const found = await User.findOne({ phoneE164: invite.phoneE164 });
+    if (found && !found.messagingConsent?.optedIn) {
+      await User.updateOne({ _id: found._id }, { $set: { messagingConsent: consent } });
+      return User.findById(found._id);
+    }
+    return found;
   }
 }
 
@@ -122,16 +128,18 @@ export async function acceptInvite({ phoneE164, text, user }) {
   const isStop = STOP.test(answer);
   if (!isYes && !isStop) return null;
 
-  if (isStop) {
-    const declined = await NetworkInvite.findOneAndUpdate(
-      { phoneE164, status: "sent" },
-      { $set: { status: "declined" } },
-    );
-    // A registered user's STOP is handled by the normal compliance command.
-    return declined && !user ? { reply: t.paused() } : null;
+  // An existing account only opts in through an invite if it is a farmer who
+  // has never had consent recorded (so STOP-then-"yes" can't re-opt-in).
+  if (user && (user.role !== "farmer" || user.messagingConsent?.optedInAt || user.messagingConsent?.copy)) {
+    return null;
   }
 
-  if (user?.messagingConsent?.optedIn) return null;
+  if (isStop) {
+    const declined = await NetworkInvite.updateMany({ phoneE164, status: "sent" }, { $set: { status: "declined" } });
+    // A registered user's STOP is handled by the normal compliance command.
+    return declined.modifiedCount && !user ? { reply: t.paused() } : null;
+  }
+
   const invite = await NetworkInvite.findOneAndUpdate(
     { phoneE164, status: "sent" },
     { $set: { status: "accepted" } },
@@ -149,6 +157,8 @@ export async function acceptInvite({ phoneE164, text, user }) {
     await NetworkInvite.updateOne({ _id: invite._id }, { $set: { status: "sent" } });
     return null;
   }
+  // Close the phone's other open invites so an old one can't re-opt them in later.
+  await NetworkInvite.updateMany({ phoneE164, status: "sent" }, { $set: { status: "accepted" } });
   const network = await FarmerNetwork.findById(invite.network, "name").lean();
   return {
     user: accepted,

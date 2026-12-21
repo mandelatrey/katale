@@ -8,6 +8,7 @@ import FarmerNetwork from "../models/FarmerNetwork.js";
 import NetworkInvite from "../models/NetworkInvite.js";
 import { signToken } from "../lib/jwt.js";
 import { farmerProfile } from "../intel/profiles.js";
+import { getSessionStore } from "../whatsapp/sessions.js";
 import { seedPlaces } from "./helpers/intel.js";
 import { hasMongo } from "./setup.js";
 
@@ -113,6 +114,16 @@ describe("network invites", () => {
       expect(send.mock.calls[0][0].params[0]).toBe("Agribridge");
     });
 
+    it("skips members whose phone belongs to a non-farmer account", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      const net = await makeNetwork();
+      await User.create({ name: "Coord", phoneE164: MEMBER, role: "coordinator" });
+      const send = vi.fn(async () => {});
+      const res = await sendNetworkInvites({ networkId: String(net._id), actor: { userId: null, role: "admin" } }, { send });
+      expect(res).toEqual({ sent: 1, skipped: 2, failed: 0 });
+      expect(send.mock.calls.map((c) => c[0].to)).not.toContain(MEMBER);
+    });
+
     it("creates no invite when the send fails, counts it as failed, and allows a retry", async (ctx) => {
       if (!hasMongo()) return ctx.skip();
       const net = await makeNetwork();
@@ -122,7 +133,7 @@ describe("network invites", () => {
       });
       const actor = { userId: null, role: "admin" };
       const res = await sendNetworkInvites({ networkId: String(net._id), actor }, { send });
-      expect(res).toEqual({ sent: 1, skipped: 2, failed: 1 });
+      expect(res).toEqual({ sent: 1, skipped: 1, failed: 1 });
       expect(await NetworkInvite.countDocuments({ phoneE164: MEMBER })).toBe(0);
       expect(err.mock.calls[0][0]).not.toContain(MEMBER);
       err.mockRestore();
@@ -144,9 +155,9 @@ describe("network invites", () => {
 
       const ok = await request(app).post(`/api/farmer-networks/${mine._id}/invites`).set(authFor(coordinator));
       expect(ok.status).toBe(200);
-      expect(ok.body).toEqual({ sent: 2, skipped: 0, failed: 0 });
-      expect(sendTemplate).toHaveBeenCalledTimes(2);
-      expect(sendTemplate.mock.calls[0][0].params).toEqual(["Coord Kintu", "Mine"]);
+      expect(ok.body).toEqual({ sent: 1, skipped: 1, failed: 0 }); // the coordinator's own number is not a farmer
+      expect(sendTemplate).toHaveBeenCalledTimes(1);
+      expect(sendTemplate.mock.calls[0][0]).toMatchObject({ to: MEMBER, params: ["Coord Kintu", "Mine"] });
 
       const anon = await request(app).post(`/api/farmer-networks/${mine._id}/invites`);
       expect(anon.status).toBe(401);
@@ -168,7 +179,7 @@ describe("network invites", () => {
       const invite = await NetworkInvite.findOne({ phoneE164: MEMBER });
       const sent = await deliver(MEMBER, "Yes");
       expect(sent.text).toBe(
-        "You're in, *Peter*. We'll send weather and price alerts for Bukomansimbi Maize Growers's crops.\nReply *STOP* any time to stop.",
+        "You're in, *Peter*. We'll send weather and price alerts for your crops in the Bukomansimbi Maize Growers network.\nReply *STOP* any time to stop.",
       );
       const user = await User.findOne({ phoneE164: MEMBER });
       expect(user).toMatchObject({
@@ -222,6 +233,79 @@ describe("network invites", () => {
       const sent = await deliver(MEMBER, "price of maize");
       expect(sent.text).toMatch(/Welcome to \*Agribridge\*/);
       expect((await NetworkInvite.findOne({ phoneE164: MEMBER })).status).toBe("sent");
+    });
+
+    it("two concurrent YES replies create exactly one user and accept once", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      await invited();
+      await Promise.all([deliver(MEMBER, "yes"), deliver(MEMBER, "yes")]);
+      expect(await User.countDocuments({ phoneE164: MEMBER })).toBe(1);
+      const user = await User.findOne({ phoneE164: MEMBER });
+      expect(user.messagingConsent.optedIn).toBe(true);
+      expect((await NetworkInvite.findOne({ phoneE164: MEMBER })).status).toBe("accepted");
+    });
+
+    it("an existing non-farmer with a sent invite saying yes keeps their consent untouched", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      await invited();
+      await User.create({ name: "Coord", phoneE164: MEMBER, role: "coordinator" });
+      await deliver(MEMBER, "yes");
+      const user = await User.findOne({ phoneE164: MEMBER });
+      expect(user.messagingConsent.optedIn).toBe(false);
+      expect(user.messagingConsent.copy).toBeUndefined();
+      expect((await NetworkInvite.findOne({ phoneE164: MEMBER })).status).toBe("sent");
+    });
+
+    it("a farmer who was opted in and stopped is not re-opted in by an old invite", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      await invited();
+      await User.create({
+        name: "Peter", phoneE164: MEMBER, role: "farmer",
+        messagingConsent: { optedIn: false, optedInAt: new Date(), copy: "earlier copy" },
+      });
+      await deliver(MEMBER, "yes");
+      const user = await User.findOne({ phoneE164: MEMBER });
+      expect(user.messagingConsent).toMatchObject({ optedIn: false, copy: "earlier copy" });
+    });
+
+    it("STOP from a phone invited by two networks declines both", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      await invited();
+      const second = await makeNetwork({ name: "Second net" });
+      await sendNetworkInvites({ networkId: String(second._id), actor: { userId: null, role: "admin" } }, { send: async () => {} });
+      expect(await NetworkInvite.countDocuments({ phoneE164: MEMBER, status: "sent" })).toBe(2);
+      await deliver(MEMBER, "stop");
+      expect(await NetworkInvite.countDocuments({ phoneE164: MEMBER, status: "declined" })).toBe(2);
+    });
+
+    it("YES closes the phone's other open invites", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      await invited();
+      const second = await makeNetwork({ name: "Second net" });
+      await sendNetworkInvites({ networkId: String(second._id), actor: { userId: null, role: "admin" } }, { send: async () => {} });
+      await deliver(MEMBER, "yes");
+      expect(await NetworkInvite.countDocuments({ phoneE164: MEMBER, status: "accepted" })).toBe(2);
+    });
+
+    it("a user awaiting an order confirmation saying yes takes the normal path", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      await invited();
+      await User.create({ name: "Peter O", phoneE164: MEMBER, role: "farmer" });
+      await getSessionStore().save(MEMBER, { state: "awaiting_order_confirmation", data: {} });
+      const sent = await deliver(MEMBER, "yes");
+      expect(sent.text).not.toMatch(/^You're in/);
+      const user = await User.findOne({ phoneE164: MEMBER });
+      expect(user.messagingConsent.optedIn).toBe(false);
+      expect((await NetworkInvite.findOne({ phoneE164: MEMBER })).status).toBe("sent");
+      await getSessionStore().clear(MEMBER);
+    });
+
+    it("an accepted invite clears a half-finished sign-up session", async (ctx) => {
+      if (!hasMongo()) return ctx.skip();
+      await invited();
+      await getSessionStore().save(MEMBER, { state: "signup_consent", data: { name: "Peter" } });
+      await deliver(MEMBER, "yes");
+      expect((await getSessionStore().load(MEMBER))?.state).toBe("idle");
     });
 
     it("an existing user without consent opts in with YES, using the invite copy", async (ctx) => {

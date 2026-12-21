@@ -115,8 +115,9 @@ export function networkInviteCopy({ inviter, network }) {
 
 /** Reply when an invited member says YES. */
 export function inviteAccepted({ first_name, network }) {
+  const group = String(network).replace(/\s+/g, " ").trim();
   return (
-    `You're in, *${first_name}*. We'll send weather and price alerts for ${String(network).replace(/\s+/g, " ").trim()}'s crops.\n` +
+    `You're in, *${first_name}*. We'll send weather and price alerts for your crops in the ${group} network.\n` +
     `Reply *STOP* any time to stop.`
   );
 }
