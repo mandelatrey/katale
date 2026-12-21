@@ -34,7 +34,10 @@ export function formatReply(result) {
       return t.resumed({ first_name: result.first_name });
 
     case "less_notifications":
-      return t.intelLess();
+      // Only farmers get alerts, so only they are told what LESS changed.
+      return result.farmer
+        ? t.intelLess()
+        : "Got it — we'll send fewer updates. Reply *STOP* to pause entirely, *HELP* for everything else.";
 
     case "intel_weekly_on":
       return t.intelWeeklyOn();

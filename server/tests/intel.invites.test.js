@@ -177,10 +177,10 @@ describe("network invites", () => {
       expect((await NetworkInvite.findOne({ phoneE164: MEMBER })).status).toBe("sent");
 
       // A request killed after the send leaves "sending": the member is not invited again,
-      // and a YES does not accept an invite that may never have arrived.
+      // but a reply proves the invite arrived, so a YES still accepts it.
       await NetworkInvite.updateOne({ phoneE164: MEMBER }, { $set: { status: "sending" } });
       expect(await sendNetworkInvites({ networkId: String(net._id), actor }, { send })).toEqual({ sent: 0, skipped: 1, failed: 0 });
-      expect(await acceptInvite({ phoneE164: MEMBER, text: "yes" })).toBeNull();
+      expect((await acceptInvite({ phoneE164: MEMBER, text: "yes" }))?.reply).toMatch(/You're in/);
     });
 
     it("route: sends through the Meta template, and a coordinator cannot invite for another network", async (ctx) => {
@@ -402,5 +402,17 @@ describe("network invites", () => {
       expect(sent.text).toMatch(/Stopped/);
       expect((await NetworkInvite.findOne({ phoneE164: MEMBER })).status).toBe("declined");
     });
+  });
+});
+
+describe("residual fixes", () => {
+  it("a YES answers an invite stuck in 'sending'", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const net = await makeNetwork();
+    await NetworkInvite.create({ network: net._id, phoneE164: MEMBER, memberId: net.members[0]._id, status: "sending", copy: "invite copy" });
+    const out = await acceptInvite({ phoneE164: MEMBER, text: "YES" });
+    expect(out?.reply).toMatch(/You're in/);
+    expect((await NetworkInvite.findOne({ phoneE164: MEMBER })).status).toBe("accepted");
+    expect(await User.countDocuments({ phoneE164: MEMBER })).toBe(1);
   });
 });

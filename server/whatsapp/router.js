@@ -81,7 +81,7 @@ export async function route(ctx) {
         if (user) {
           await User.updateOne({ _id: user._id }, { $set: { "intelPrefs.weekly": false, "intelPrefs.priceAlerts": false } });
         }
-        return { kind: "less_notifications", nextSession: IDLE };
+        return { kind: "less_notifications", farmer: user?.role === "farmer", nextSession: IDLE };
 
       case "intel_weekly_on":
         if (user) await User.updateOne({ _id: user._id }, { $set: { "intelPrefs.weekly": true } });

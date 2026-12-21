@@ -15,6 +15,10 @@ import * as t from "../whatsapp/templates.js";
 
 export const INVITE_TEMPLATE = "agribridge_network_invite";
 
+// Invites a reply can answer. "sending" is included: a reply proves the
+// message arrived even if the request that sent it died before marking it sent.
+const OPEN = ["sent", "sending"];
+
 const answerOf = (text) => String(text ?? "").replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
 
 /** Whether a message is a YES or STOP answer, i.e. worth looking for an invite. */
@@ -90,10 +94,11 @@ export async function sendNetworkInvites(
     } catch (err) {
       failed++;
       console.error(`[invites] send to ${maskPhone(phone)} failed: ${err?.message}`);
-      await NetworkInvite.deleteOne({ _id: invite._id });
+      await NetworkInvite.deleteOne({ _id: invite._id, status: "sending" });
       continue;
     }
-    await NetworkInvite.updateOne({ _id: invite._id }, { $set: { status: "sent", sentAt: new Date() } });
+    // Only from "sending": a fast reply may already have accepted or declined it.
+    await NetworkInvite.updateOne({ _id: invite._id, status: "sending" }, { $set: { status: "sent", sentAt: new Date() } });
     sent++;
   }
   return { sent, skipped, failed };
@@ -151,13 +156,13 @@ export async function acceptInvite({ phoneE164, text, user }) {
   }
 
   if (isStop) {
-    const declined = await NetworkInvite.updateMany({ phoneE164, status: "sent" }, { $set: { status: "declined" } });
+    const declined = await NetworkInvite.updateMany({ phoneE164, status: { $in: OPEN } }, { $set: { status: "declined" } });
     // A registered user's STOP is handled by the normal compliance command.
     return declined.modifiedCount && !user ? { reply: t.paused() } : null;
   }
 
   const invite = await NetworkInvite.findOneAndUpdate(
-    { phoneE164, status: "sent" },
+    { phoneE164, status: { $in: OPEN } },
     { $set: { status: "accepted" } },
     { sort: { sentAt: -1 } },
   );
@@ -174,7 +179,7 @@ export async function acceptInvite({ phoneE164, text, user }) {
     return null;
   }
   // Close the phone's other open invites so an old one can't re-opt them in later.
-  await NetworkInvite.updateMany({ phoneE164, status: "sent" }, { $set: { status: "accepted" } });
+  await NetworkInvite.updateMany({ phoneE164, status: { $in: OPEN } }, { $set: { status: "accepted" } });
   const network = await FarmerNetwork.findById(invite.network, "name").lean();
   return {
     user: accepted,
