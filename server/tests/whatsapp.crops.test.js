@@ -182,8 +182,13 @@ describe("crops over WhatsApp", () => {
     expect(on.text).toBe("Done. You'll get a weekly summary for your crops every Monday.\nReply *LESS* to stop it.");
     expect((await User.findOne({ phoneE164: phone })).intelPrefs.weekly).toBe(true);
     const off = await deliver(phone, "less");
-    expect(off.text).toMatch(/fewer updates/);
-    expect((await User.findOne({ phoneE164: phone })).intelPrefs.weekly).toBe(false);
+    expect(off.text).toBe(
+      "Done. You'll now only get weather warnings: no price alerts or weekly summary.\n" +
+        "Reply *STOP* to pause everything, *HELP* for the rest.",
+    );
+    const after = await User.findOne({ phoneE164: phone });
+    expect(after.intelPrefs.weekly).toBe(false);
+    expect(after.intelPrefs.priceAlerts).toBe(false);
     expect(runAgentMock).not.toHaveBeenCalled();
   });
 });

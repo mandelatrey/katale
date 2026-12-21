@@ -85,6 +85,14 @@ export function intelWeeklyOn() {
   return `Done. You'll get a weekly summary for your crops every Monday.\nReply *LESS* to stop it.`;
 }
 
+/** Reply to LESS: price alerts and the weekly summary off, weather warnings stay. */
+export function intelLess() {
+  return (
+    `Done. You'll now only get weather warnings: no price alerts or weekly summary.\n` +
+    `Reply *STOP* to pause everything, *HELP* for the rest.`
+  );
+}
+
 export function signupComplete({ first_name, optedIn, networks = [] }) {
   const lines = [`You're set up, *${first_name}*.`];
   if (networks.length) {

@@ -6,7 +6,7 @@ import { INTEL_CONFIG } from "../intel/config.js";
 import { farmerProfile } from "../intel/profiles.js";
 import { latestRecord, isFresh } from "../intel/store.js";
 import { priceFor } from "../intel/prices.js";
-import { evaluateAlerts, labelFor } from "../intel/rules.js";
+import { evaluateAlerts, capAlerts, labelFor } from "../intel/rules.js";
 import { formatNumber, shortDateEat } from "../intel/format.js";
 import { metaProvider } from "../whatsapp/providers/meta.js";
 import { maskPhone } from "../whatsapp/log.js";
@@ -17,7 +17,16 @@ const EAT_OFFSET_MS = 3 * 60 * 60 * 1000;
 const ALERT_TEMPLATE = "agribridge_farm_update";
 const WEEKLY_TEMPLATE = "agribridge_weekly_summary";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
 const eatDay = (ms) => new Date(ms + EAT_OFFSET_MS).toISOString().slice(0, 10);
+
+// Keys among `keys` already sent to this user within the repeat window (today included).
+async function recentlySentKeys(userId, keys, nowMs) {
+  if (!keys.length) return new Set();
+  const since = eatDay(nowMs - INTEL_CONFIG.alertRepeatDays * DAY_MS);
+  const logs = await AlertLog.find({ user: userId, kind: "alert", day: { $gte: since }, keys: { $in: keys } }, "keys").lean();
+  return new Set(logs.flatMap((l) => l.keys));
+}
 // Delivery is certain not to have happened: validation failed before fetch, or Meta answered 4xx.
 const definitelyNotDelivered = (err) => err?.code === "invalid_params" || (err?.status >= 400 && err.status < 500);
 const isMondayEat = (ms) => new Date(ms + EAT_OFFSET_MS).getUTCDay() === 1;
@@ -66,7 +75,7 @@ export const alertsJob = {
     const filter = { ...RECIPIENT };
     if (cursor?.lastUserId) filter._id = { $gt: cursor.lastUserId };
     const batch = await User.find(filter).sort({ _id: 1 }).limit(BATCH).select("_id").lean();
-    if (!batch.length) return { cursor, done: true, counts: { users: 0, sent: 0, weekly: 0, skipped: 0, failed: 0 } };
+    if (!batch.length) return { cursor, done: true, counts: { users: 0, sent: 0, weekly: 0, skipped: 0, failed: 0, repeats: 0 } };
 
     const [commodities, inputs] = await Promise.all([Commodity.find().lean(), Input.find().lean()]);
     const labels = new Map([...commodities, ...inputs].map((x) => [x.key, x.label]));
@@ -74,16 +83,16 @@ export const alertsJob = {
     const budgetMs = deps.stepBudgetMs ?? (Number(process.env.JOB_TIME_BUDGET_MS) || 8000);
     const deadline = nowMs + budgetMs;
 
-    const counts = { users: 0, sent: 0, weekly: 0, skipped: 0, failed: 0 };
+    const counts = { users: 0, sent: 0, weekly: 0, skipped: 0, failed: 0, repeats: 0 };
     const errors = [];
     let capped = 0;
 
     // Insert the log first (the unique index is the guard), then send.
     // Returns "sent" | "duplicate" | "capped" | "failed".
-    async function deliver({ user, kind, name, params, lines }) {
+    async function deliver({ user, kind, name, params, lines, keys = [] }) {
       if ((await AlertLog.countDocuments({ day })) >= cap) return "capped"; // fresh count: runs may overlap
       try {
-        await AlertLog.create({ user: user._id, day, kind, sentAt: nowDate, lines });
+        await AlertLog.create({ user: user._id, day, kind, sentAt: nowDate, lines, keys });
       } catch (err) {
         if (err?.code === 11000) return "duplicate";
         throw err;
@@ -124,32 +133,44 @@ export const alertsJob = {
         if (isFresh(rec, nowDate)) forecast = rec.payload;
       }
 
+      // LESS turns price alerts off (weather warnings still go).
+      const wantsPriceAlerts = user.intelPrefs?.priceAlerts !== false;
+      const wantsWeekly = monday && user.intelPrefs?.weekly;
+
       const cropPrices = [];
       const cropPriceByKey = new Map();
-      for (const crop of profile.crops) {
-        const p = await fresh(crop, "crop_price", profile.place, nowDate);
-        if (!p) continue;
-        const withLabel = { ...p, label: labelOf(crop) };
-        cropPrices.push(withLabel);
-        cropPriceByKey.set(crop, withLabel);
-      }
-      const prices = [...cropPrices];
-      for (const input of profile.inputs) {
-        const p = await fresh(input, "input_price", profile.place, nowDate);
-        if (p) prices.push({ ...p, label: labelOf(input) });
-      }
-      const nearHarvest = [];
-      for (const h of profile.nearHarvest) {
-        let price = cropPriceByKey.get(h.crop);
-        if (!price) {
-          const p = await fresh(h.crop, "crop_price", profile.place, nowDate);
-          price = p ? { ...p, label: labelOf(h.crop) } : null;
+      if (wantsPriceAlerts || wantsWeekly) {
+        for (const crop of profile.crops) {
+          const p = await fresh(crop, "crop_price", profile.place, nowDate);
+          if (!p) continue;
+          const withLabel = { ...p, label: labelOf(crop) };
+          cropPrices.push(withLabel);
+          cropPriceByKey.set(crop, withLabel);
         }
-        if (price) nearHarvest.push({ crop: h.crop, readyDate: h.readyDate, price, label: labelOf(h.crop) });
+      }
+      const prices = wantsPriceAlerts ? [...cropPrices] : [];
+      const nearHarvest = [];
+      if (wantsPriceAlerts) {
+        for (const input of profile.inputs) {
+          const p = await fresh(input, "input_price", profile.place, nowDate);
+          if (p) prices.push({ ...p, label: labelOf(input) });
+        }
+        for (const h of profile.nearHarvest) {
+          let price = cropPriceByKey.get(h.crop);
+          if (!price) {
+            const p = await fresh(h.crop, "crop_price", profile.place, nowDate);
+            price = p ? { ...p, label: labelOf(h.crop) } : null;
+          }
+          if (price) nearHarvest.push({ crop: h.crop, readyDate: h.readyDate, price, label: labelOf(h.crop) });
+        }
       }
 
-      const alerts = evaluateAlerts({ forecast, prices, nearHarvest, today: nowDate });
-      const summary = monday && user.intelPrefs?.weekly ? weeklySummary(cropPrices, forecast, day) : "";
+      const fired = evaluateAlerts({ forecast, prices, nearHarvest, today: nowDate, cellId: profile.place?.cellId });
+      const alreadySent = await recentlySentKeys(user._id, fired.map((a) => a.key), nowMs);
+      const unsent = fired.filter((a) => !alreadySent.has(a.key));
+      counts.repeats += fired.length - unsent.length;
+      const alerts = capAlerts(unsent);
+      const summary = wantsWeekly ? weeklySummary(cropPrices, forecast, day) : "";
 
       const outcomes = [];
       if (alerts.length) {
@@ -160,6 +181,7 @@ export const alertsJob = {
             name: ALERT_TEMPLATE,
             params: intelAlertParams({ placeName, alerts }),
             lines: alerts.map((a) => a.line),
+            keys: alerts.map((a) => a.key),
           }),
         );
       }

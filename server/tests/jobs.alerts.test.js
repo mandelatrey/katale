@@ -42,6 +42,29 @@ async function runAll(now, deps) {
 
 const HEAVY = [0, 40, 0, 0, 0, 0, 0];
 
+// A 20 % move for each item at one market, observed a week apart and
+// both fetched an hour ago (as on a first prices run that brings in history).
+async function seedMoves(observed, { items = ["maize"], prices = [1000, 1200], source = "WFP/HDX", user = {} } = {}) {
+  await Market.init();
+  for (const key of items) await Commodity.updateOne({ key }, { $set: { label: key[0].toUpperCase() + key.slice(1) } }, { upsert: true });
+  const mkt = (await Market.findOne({ name: "Owino" })) ??
+    (await Market.create({ name: "Owino", region: "Central", district: "Kampala", location: { type: "Point", coordinates: [32.5, 0.8] } }));
+  const fetchedAt = new Date(MONDAY - 3600_000);
+  for (const item of items) {
+    for (const [i, price] of prices.entries()) {
+      await IntelRecord.create({
+        topic: "crop_price", item, place: `market:${mkt._id}`, market: mkt._id,
+        payload: { price, unit: "kg", currency: "UGX", priceType: "retail" }, source,
+        observedAt: new Date(observed.getTime() - (prices.length - 1 - i) * 7 * DAY_MS), origin: "scheduled",
+        fetchedAt, validUntil: new Date(fetchedAt.getTime() + 14 * DAY_MS),
+      });
+    }
+  }
+  if (!(await User.exists({ phoneE164: "+256700000002" }))) {
+    await User.create(farmer("+256700000002", { location: "Luwero", crops: items, ...user }));
+  }
+}
+
 describe("alerts job", () => {
   beforeEach(async (ctx) => {
     if (!hasMongo()) return ctx.skip();
@@ -86,6 +109,8 @@ describe("alerts job", () => {
     await seedWeather("0.8,32.5", HEAVY, Date.parse("2026-12-21T21:00:00Z"));
     const send = vi.fn(async () => {});
     await runAll(Date.parse("2026-12-21T20:30:00Z"), { send }); // 23:30 EAT Mon
+    // A newer forecast with rain on another day, so the alert is not a repeat.
+    await seedWeather("0.8,32.5", HEAVY, Date.parse("2026-12-21T21:20:00Z"), "2026-12-22");
     await runAll(Date.parse("2026-12-21T21:30:00Z"), { send }); // 00:30 EAT Tue = next day
     expect(send).toHaveBeenCalledTimes(2);
     expect((await AlertLog.find().lean()).map((l) => l.day).sort()).toEqual(["2026-12-21", "2026-12-22"]);
@@ -303,25 +328,9 @@ describe("alerts job", () => {
   });
 
   describe("price alerts", () => {
-    async function seedMaize(observed, { prices = [1000, 1200], source = "WFP/HDX" } = {}) {
-      await Market.init();
-      await Commodity.create({ key: "maize", label: "Maize" });
-      const mkt = await Market.create({ name: "Owino", region: "Central", district: "Kampala", location: { type: "Point", coordinates: [32.5, 0.8] } });
-      // Both fetched an hour ago, as on a first prices run that brings in history.
-      const fetchedAt = new Date(MONDAY - 3600_000);
-      for (const [i, price] of prices.entries()) {
-        await IntelRecord.create({
-          topic: "crop_price", item: "maize", place: `market:${mkt._id}`, market: mkt._id,
-          payload: { price, unit: "kg", currency: "UGX", priceType: "retail" }, source,
-          observedAt: new Date(observed.getTime() - (prices.length - 1 - i) * 7 * DAY_MS), origin: "scheduled",
-          fetchedAt, validUntil: new Date(fetchedAt.getTime() + 14 * DAY_MS),
-        });
-      }
-      await User.create(farmer("+256700000002", { location: "Luwero", crops: ["maize"] }));
-    }
 
     it("a price move line carries source and observation date", async () => {
-      await seedMaize(new Date("2026-12-15T10:00:00Z"));
+      await seedMoves(new Date("2026-12-15T10:00:00Z"));
       const send = vi.fn(async () => {});
       await runAll(MONDAY, { send });
       expect(send).toHaveBeenCalledTimes(1);
@@ -329,10 +338,92 @@ describe("alerts job", () => {
     });
 
     it("does not alert on a move observed months ago, even if just fetched", async () => {
-      await seedMaize(new Date("2026-09-15T10:00:00Z"));
+      await seedMoves(new Date("2026-09-15T10:00:00Z"));
       const send = vi.fn(async () => {});
       await runAll(MONDAY, { send });
       expect(send).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("repeats", () => {
+    const WEDNESDAY = Date.parse("2026-12-23T06:00:00Z");
+
+    it("does not repeat a heavy-rain warning for the same day, and sends a new one", async () => {
+      await User.create(farmer("+256700000002", { location: "Luwero" }));
+      const send = vi.fn(async () => {});
+      await seedWeather("0.8,32.5", [0, 0, 40, 0, 0, 0, 0], MONDAY); // rain Wed 23 Dec
+      await runAll(MONDAY, { send });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect((await AlertLog.findOne().lean()).keys).toEqual(["rain:0.8,32.5:2026-12-23"]);
+
+      await seedWeather("0.8,32.5", [0, 40, 0, 0, 0, 0, 0], TUESDAY, "2026-12-22"); // still Wed 23 Dec
+      const out = await runAll(TUESDAY, { send });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(out.counts).toMatchObject({ sent: 0, skipped: 1, repeats: 1 });
+      expect(await AlertLog.countDocuments({ day: "2026-12-22" })).toBe(0); // no log for a day with no send
+
+      await seedWeather("0.8,32.5", [0, 45, 0, 0, 0, 0, 0], WEDNESDAY, "2026-12-23"); // now Thu 24 Dec
+      await runAll(WEDNESDAY, { send });
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(send.mock.calls[1][0].params[1]).toMatch(/^Heavy rain Thu/);
+    });
+
+    it("sends a price move once, and again when a new observation moves", async () => {
+      await seedMoves(new Date("2026-12-15T10:00:00Z"));
+      const send = vi.fn(async () => {});
+      await runAll(MONDAY, { send });
+      await runAll(TUESDAY, { send });
+      expect(send).toHaveBeenCalledTimes(1);
+
+      await seedMoves(new Date("2026-12-22T10:00:00Z"), { prices: [1500] }); // +25 % on the 15 Dec price
+      await runAll(WEDNESDAY, { send });
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(send.mock.calls[1][0].params[1]).toBe("Maize 1,500/kg at Owino, up 25% (WFP/HDX, 22 Dec)");
+    });
+
+    it("forgets keys after 30 days", async () => {
+      const user = await User.create(farmer("+256700000002", { location: "Luwero" }));
+      await seedWeather("0.8,32.5", HEAVY, MONDAY);
+      const key = "rain:0.8,32.5:2026-12-22";
+      await AlertLog.create({ user: user._id, day: "2026-11-22", kind: "alert", keys: [key], lines: ["x"] }); // 29 days ago
+      const send = vi.fn(async () => {});
+      await runAll(MONDAY, { send });
+      expect(send).not.toHaveBeenCalled();
+
+      await AlertLog.updateOne({ day: "2026-11-22" }, { $set: { day: "2026-11-20" } }); // 31 days ago
+      await runAll(MONDAY, { send });
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it("caps a farm update at 4 lines, weather first; the rest go the next day", async () => {
+      const items = ["maize", "beans", "sorghum", "cassava", "rice"];
+      await seedMoves(new Date("2026-12-15T10:00:00Z"), { items });
+      await seedWeather("0.8,32.5", HEAVY, MONDAY);
+      const send = vi.fn(async () => {});
+      await runAll(MONDAY, { send });
+      const first = send.mock.calls[0][0].params[1].split(" · ");
+      expect(first).toHaveLength(4);
+      expect(first[0]).toMatch(/^Heavy rain/);
+      const log = await AlertLog.findOne({ day: "2026-12-21" }).lean();
+      expect(log.keys).toHaveLength(4);
+      expect(log.lines).toEqual(first);
+
+      await runAll(TUESDAY, { send });
+      const second = send.mock.calls[1][0].params[1].split(" · ");
+      expect(second).toHaveLength(2);
+      expect(second.every((l) => !first.includes(l))).toBe(true);
+    });
+
+    it("after LESS (priceAlerts off) sends weather warnings only", async () => {
+      await seedMoves(new Date("2026-12-15T10:00:00Z"), { user: { intelPrefs: { priceAlerts: false } } });
+      const send = vi.fn(async () => {});
+      await runAll(MONDAY, { send });
+      expect(send).not.toHaveBeenCalled();
+
+      await seedWeather("0.8,32.5", HEAVY, TUESDAY, "2026-12-22");
+      await runAll(TUESDAY, { send });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send.mock.calls[0][0].params[1]).toMatch(/^Heavy rain [^·]*$/);
     });
   });
 

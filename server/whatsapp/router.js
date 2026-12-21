@@ -77,7 +77,10 @@ export async function route(ctx) {
         return await handleOptIn(user, actor);
 
       case "less_notifications":
-        if (user) await User.updateOne({ _id: user._id }, { $set: { "intelPrefs.weekly": false } });
+        // Weather warnings only: no weekly summary, no price or harvest alerts.
+        if (user) {
+          await User.updateOne({ _id: user._id }, { $set: { "intelPrefs.weekly": false, "intelPrefs.priceAlerts": false } });
+        }
         return { kind: "less_notifications", nextSession: IDLE };
 
       case "intel_weekly_on":

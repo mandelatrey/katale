@@ -8,6 +8,9 @@ const alertLogSchema = new mongoose.Schema({
   kind: { type: String, enum: ["alert", "weekly"], required: true },
   sentAt: { type: Date, default: Date.now },
   lines: { type: [String], default: [] },
+  // One stable key per alert line sent (see intel/rules.js). An alert whose key
+  // was sent to this user in the last 30 days is not sent again.
+  keys: { type: [String], default: [] },
 });
 
 alertLogSchema.index({ user: 1, day: 1, kind: 1 }, { unique: true });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { evaluateAlerts } from "../intel/rules.js";
+import { evaluateAlerts, capAlerts } from "../intel/rules.js";
 import { formatNumber } from "../intel/format.js";
 
 const OCT = new Date("2026-10-05T06:00:00Z");
@@ -15,7 +15,7 @@ const price = (o = {}) => ({
   market: { id: "k", name: "Kalerwe", district: "Kampala" }, source: "WFP", asOf: new Date("2026-10-02T22:00:00Z"),
   fresh: true, reported: false, corroborated: null, changePct: null, avg8w: null, ...o,
 });
-const run = (o) => evaluateAlerts({ forecast: null, prices: [], nearHarvest: [], today: OCT, ...o });
+const run = (o) => evaluateAlerts({ forecast: null, prices: [], nearHarvest: [], today: OCT, cellId: "0.8,32.5", ...o });
 const kinds = (a) => a.map((x) => x.kind);
 
 describe("formatNumber", () => {
@@ -33,7 +33,7 @@ describe("heavy_rain", () => {
   it("does not fire at 29.9 mm, fires at 30 mm", () => {
     expect(kinds(run({ forecast: { days: mkDays([29.9, 0, 0, 0, 0, 0, 0]) } }))).not.toContain("heavy_rain");
     const a = run({ forecast: { days: mkDays([0, 30, 0, 0, 0, 0, 0]) } });
-    expect(a[0]).toEqual({ kind: "heavy_rain", line: "Heavy rain Tue (≈30 mm). Hold off spraying and drying." });
+    expect(a[0]).toMatchObject({ kind: "heavy_rain", line: "Heavy rain Tue (≈30 mm). Hold off spraying and drying." });
   });
   it("only looks at the first 3 days and names the weekday of the date", () => {
     expect(kinds(run({ forecast: { days: mkDays([0, 0, 0, 40, 0, 0, 0]) } }))).not.toContain("heavy_rain");
@@ -45,7 +45,7 @@ describe("heavy_rain", () => {
 describe("dry_spell", () => {
   it("fires in a growing month when under 2 mm", () => {
     const a = run({ forecast: { days: mkDays([0.5, 0.5, 0.5, 0, 0, 0, 0]) } });
-    expect(a).toEqual([{ kind: "dry_spell", line: "Dry week ahead (under 2 mm). Plan watering." }]);
+    expect(a).toMatchObject([{ kind: "dry_spell", line: "Dry week ahead (under 2 mm). Plan watering." }]);
   });
   it("does not fire at 2 mm total, in July, or with fewer than 7 days", () => {
     expect(run({ forecast: { days: mkDays([2, 0, 0, 0, 0, 0, 0]) } })).toEqual([]);
@@ -61,7 +61,7 @@ describe("dry_spell", () => {
 describe("price_move", () => {
   it("does not fire at 9.9 %, fires at 10 % with exact line", () => {
     expect(run({ prices: [price({ changePct: 9.9 })] })).toEqual([]);
-    expect(run({ prices: [price({ changePct: 10 })] })).toEqual([
+    expect(run({ prices: [price({ changePct: 10 })] })).toMatchObject([
       { kind: "price_move", line: "Maize 1,150/kg at Kalerwe, up 10% (WFP, 3 Oct)" },
     ]);
   });
@@ -104,7 +104,7 @@ describe("harvest_price", () => {
   const ready = (days) => new Date(Date.parse("2026-10-05T00:00:00Z") + days * 86400000);
   const hp = (days, p = price({ avg8w: 1000 })) => run({ nearHarvest: [{ crop: "maize", readyDate: ready(days), price: p }] });
   it("fires 14 days out, not 15 or in the past", () => {
-    expect(hp(14)).toEqual([{ kind: "harvest_price", line: "Your maize is ready soon; price at Kalerwe is above its 8-week average (WFP, 3 Oct)" }]);
+    expect(hp(14)).toMatchObject([{ kind: "harvest_price", line: "Your maize is ready soon; price at Kalerwe is above its 8-week average (WFP, 3 Oct)" }]);
     expect(hp(15)).toEqual([]);
     expect(hp(0)).toHaveLength(1);
     expect(hp(-1)).toEqual([]);
@@ -138,5 +138,49 @@ describe("evaluateAlerts", () => {
       nearHarvest: [{ crop: "maize", readyDate: new Date("2026-10-10T00:00:00Z"), price: price({ avg8w: 1 }) }],
     });
     expect(kinds(a)).toEqual(["heavy_rain", "price_move", "harvest_price"]);
+  });
+});
+
+describe("alert keys", () => {
+  it("change only when the underlying data changes", () => {
+    const rain = run({ forecast: { days: mkDays([0, 0, 40, 0, 0, 0, 0]) } });
+    expect(rain[0].key).toBe("rain:0.8,32.5:2026-10-07");
+    // The same Wednesday rain seen from Tuesday's forecast has the same key.
+    expect(run({ today: new Date("2026-10-06T06:00:00Z"), forecast: { days: mkDays([0, 40, 0, 0, 0, 0, 0], "2026-10-06") } })[0].key)
+      .toBe("rain:0.8,32.5:2026-10-07");
+
+    // Dry spell: ISO week of the window's first day (2026-10-05 is a Monday, week 41).
+    expect(run({ forecast: { days: mkDays(dry7) } })[0].key).toBe("dry:0.8,32.5:2026-W41");
+    expect(run({ today: new Date("2026-10-11T06:00:00Z"), forecast: { days: mkDays(dry7, "2026-10-11") } })[0].key)
+      .toBe("dry:0.8,32.5:2026-W41");
+    expect(run({ today: new Date("2026-10-12T06:00:00Z"), forecast: { days: mkDays(dry7, "2026-10-12") } })[0].key)
+      .toBe("dry:0.8,32.5:2026-W42");
+
+    expect(run({ prices: [price({ changePct: 20 })] })[0].key).toBe("price:maize:kg:retail:2026-10-03");
+    expect(run({ nearHarvest: [{ crop: "maize", readyDate: new Date("2026-10-10T00:00:00Z"), price: price({ avg8w: 1 }) }] })[0].key)
+      .toBe("harvest:maize:2026-10-10");
+    expect(run({ nearHarvest: [{ crop: "maize", readyDate: "2026-10-10", price: price({ avg8w: 1 }) }] })[0].key)
+      .toBe("harvest:maize:2026-10-10");
+  });
+
+  it("ISO week uses the ISO year at a year boundary", () => {
+    // 2027-01-01 is a Friday in ISO week 53 of 2026. (`today` is in October so the growing-month check passes.)
+    const a = evaluateAlerts({ forecast: { days: mkDays(dry7, "2027-01-01") }, today: OCT, cellId: "c" });
+    expect(a[0].key).toBe("dry:c:2026-W53");
+  });
+});
+
+describe("capAlerts", () => {
+  const a = (kind, n, len = 10) => ({ kind, key: `${kind}:${n}`, line: `${kind}${n}`.padEnd(len, "x") });
+  it("keeps at most 4 lines, highest priority first", () => {
+    const out = capAlerts([a("harvest_price", 1), a("price_move", 1), a("price_move", 2), a("dry_spell", 1), a("price_move", 3), a("heavy_rain", 1)]);
+    expect(out.map((x) => x.key)).toEqual(["heavy_rain:1", "dry_spell:1", "price_move:1", "price_move:2"]);
+  });
+  it("trims at a line boundary so the joined text stays within 900 characters", () => {
+    const out = capAlerts([a("heavy_rain", 1, 400), a("price_move", 1, 400), a("price_move", 2, 400)]);
+    expect(out.map((x) => x.key)).toEqual(["heavy_rain:1", "price_move:1"]);
+    expect(out.map((x) => x.line).join(" · ").length).toBeLessThanOrEqual(900);
+    expect(capAlerts([a("heavy_rain", 1, 901)])).toEqual([]);
+    expect(capAlerts([])).toEqual([]);
   });
 });

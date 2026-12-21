@@ -54,6 +54,8 @@ const userSchema = new mongoose.Schema(
     cropsAskedAt: { type: Date },
     intelPrefs: {
       weekly: { type: Boolean, default: false },
+      // LESS turns this off: weather warnings only, no price or harvest alerts.
+      priceAlerts: { type: Boolean, default: true },
     },
     // Documented opt-in for non-transactional WhatsApp messages (price alerts,
     // daily digest, market warnings). Required by Meta's WhatsApp Business

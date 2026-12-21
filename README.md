@@ -180,13 +180,16 @@ the Farmer networks page. Code: `server/intel/` and `server/jobs/`.
 | --- | --- | --- |
 | `weather` | 7-day forecast for every cell with a farmer or network | `0 2 * * *` (05:00 Kampala) |
 | `prices` | WFP crop prices and AfricaFertilizer input prices | `0 3 * * 1` (Mondays) |
-| `alerts` | at most one alert per farmer per day; weekly summary on Mondays | `30 3 * * *` |
+| `alerts` | at most one farm update per farmer per day (up to 4 lines; an alert already sent in the last 30 days is not repeated); weekly summary on Mondays | `30 3 * * *` |
 
 Weather is fetched live if a farmer asks about a place with no fresh forecast.
 Prices are only ever answered from the store, and the reply says how old the
 data is. Coordinator price reports over WhatsApp (`DAP 50kg 165000 Luwero`) show immediately as
 "reported", but don't trigger alerts until a second report agrees (±15 %
 within 14 days) or staff press Confirm on the network card.
+
+A farmer who replies LESS gets weather warnings only: no price or harvest
+alerts and no weekly summary.
 
 ### Environment variables
 
