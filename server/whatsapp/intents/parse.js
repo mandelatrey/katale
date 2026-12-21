@@ -1,3 +1,4 @@
+import { parseReport } from "../../intel/reports.js";
 import { classifyIntent } from "./classify.js";
 import { INTENT_REGISTRY } from "./registry.js";
 
@@ -51,6 +52,7 @@ function exactCommand(text) {
   if (/^stop\s*$/i.test(text)) return { kind: "opt_out" };
   if (/^start\s*$/i.test(text)) return { kind: "opt_in" };
   if (/^less\s*$/i.test(text)) return { kind: "less_notifications" };
+  if (/^weekly\s*$/i.test(text)) return { kind: "intel_weekly_on" };
   if (/^more\s*$/i.test(text)) return { kind: "more_info" };
   if (/^stock\s*$/i.test(text)) return { kind: "list_stock" };
   if (/^(help|menu|\?|commands?)\b/i.test(text) || /^(hi|hello|hey|yo|sup|hallo|habari)\b/i.test(text)) return { kind: "help" };
@@ -69,6 +71,8 @@ export function extractArgs(intent, text) {
     }
     case "nearby_markets":
       return parseCoords(text) ?? {};
+    case "report_price":
+      return parseReport(text) ?? {};
     case "cancel_transaction": {
       const match = /\bcancel\s+(TXN-\d+|[0-9a-f]{24})\b/i.exec(text);
       return match ? { ref: match[1] } : {};

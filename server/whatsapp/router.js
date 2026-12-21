@@ -1,10 +1,14 @@
-import { parseIntentAsync } from "./intents/parse.js";
+import { parseIntentAsync, extractArgs } from "./intents/parse.js";
+import { classifyIntent } from "./intents/classify.js";
+import { INTENT_REGISTRY } from "./intents/registry.js";
 import { listLatestPrices } from "../services/commodities.js";
 import { listMarkets, listNearbyMarkets } from "../services/markets.js";
 import { permittedTransaction, scopedPayments } from "../ai/tools.js";
 import { accessLevel, canManageTransactions } from "../ai/access.js";
 import { listStatements } from "../services/statements.js";
 import { listSourcingDemand, updateTransaction } from "../services/transactions.js";
+import { recordReport, itemResolves } from "../intel/reports.js";
+import { HttpError } from "../lib/errors.js";
 import User from "../models/User.js";
 
 const IDLE = { state: "idle", data: {} };
@@ -19,8 +23,12 @@ const IDLE = { state: "idle", data: {} };
  * }} ctx
  */
 export async function route(ctx) {
-  // ctx.intent: already decided upstream (decision model + simpleIntent).
-  const intent = ctx.intent ?? (await parseIntentAsync(ctx.message.text, ctx.session));
+  // ctx.intent: already decided upstream (decision model + simpleIntent, or a
+  // recognised price report).
+  let intent = ctx.intent ?? (await parseIntentAsync(ctx.message.text, ctx.session));
+  if (intent.kind === "report_price" && !(await canReportPrice(ctx.user, intent.args))) {
+    intent = fallbackIntent(ctx.message.text);
+  }
 
   const { actor, user } = ctx;
 
@@ -48,6 +56,9 @@ export async function route(ctx) {
       case "latest_statement":
         return await handleLatestStatement(user, actor);
 
+      case "report_price":
+        return await handleReportPrice(intent.args, user);
+
       case "cancel_transaction":
         return await handleCancelTransaction(intent.args ?? {}, user, actor);
 
@@ -68,7 +79,15 @@ export async function route(ctx) {
         return await handleOptIn(user, actor);
 
       case "less_notifications":
-        return { kind: "less_notifications", nextSession: IDLE };
+        // Weather warnings only: no weekly summary, no price or harvest alerts.
+        if (user) {
+          await User.updateOne({ _id: user._id }, { $set: { "intelPrefs.weekly": false, "intelPrefs.priceAlerts": false } });
+        }
+        return { kind: "less_notifications", farmer: user?.role === "farmer", nextSession: IDLE };
+
+      case "intel_weekly_on":
+        if (user) await User.updateOne({ _id: user._id }, { $set: { "intelPrefs.weekly": true } });
+        return { kind: "intel_weekly_on", nextSession: IDLE };
 
       case "more_info":
         return { kind: "more_info", nextSession: IDLE };
@@ -271,4 +290,44 @@ async function handleCancelTransaction(args, user, actor) {
   const found = await permittedTransaction(ref, { user, actor });
   const txn = await updateTransaction({ id: found._id.toString(), status: "cancelled" }, actor);
   return { kind: "cancel_transaction", transaction: txn, nextSession: IDLE };
+}
+
+const PRICE_REPORTERS = ["coordinator", "staff", "admin"];
+
+// Only coordinators and the team file reports, and only for an item we know;
+// anything else is an ordinary message that merely looks like a report.
+export async function canReportPrice(user, parsed) {
+  return PRICE_REPORTERS.includes(user?.role) && !!parsed?.itemText && (await itemResolves(parsed.itemText));
+}
+
+// A report-shaped message that isn't a report: a price question if it reads like one.
+function fallbackIntent(text) {
+  const { intent, confidence, alternatives } = classifyIntent(text);
+  const priceConfidence = intent === "price_check" ? confidence : alternatives.find((a) => a.intent === "price_check")?.confidence ?? 0;
+  if (priceConfidence < INTENT_REGISTRY.price_check.minConfidence) return { kind: "unknown" };
+  return { kind: "price_check", args: extractArgs("price_check", text) };
+}
+
+async function handleReportPrice(parsed, user) {
+  try {
+    const record = await recordReport({ parsed, user });
+    return {
+      kind: "report_recorded",
+      item: record.itemLabel,
+      unit: record.payload.unit,
+      price: record.payload.price,
+      district: record.district,
+      nextSession: IDLE,
+    };
+  } catch (err) {
+    if (!(err instanceof HttpError) || err.status !== 400) throw err;
+    return {
+      kind: "error",
+      message:
+        err.message === "Unknown place"
+          ? `I couldn't find "${parsed.placeText}". Try the district name, e.g. *Luwero*.`
+          : `I don't recognise "${parsed.itemText}". Use the product name, e.g. *DAP* or *maize*.`,
+      nextSession: IDLE,
+    };
+  }
 }

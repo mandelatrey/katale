@@ -3,7 +3,11 @@
 import express from "express";
 import { waitUntil } from "@vercel/functions";
 import User from "../models/User.js";
-import { route } from "./router.js";
+import { classifyIntent } from "./intents/classify.js";
+import { parseReport } from "../intel/reports.js";
+import { parseCrops, isBareCropList } from "../intel/crops.js";
+import { labelFor } from "../intel/rules.js";
+import { route, canReportPrice } from "./router.js";
 import { getSessionStore } from "./sessions.js";
 import { formatReply } from "./formatter.js";
 import { metaProvider as provider } from "./providers/meta.js";
@@ -11,6 +15,7 @@ import { claimInboundMessage } from "./idempotency.js";
 import { describeWebhookBody, maskPhone } from "./log.js";
 import { runAgent } from "../ai/index.js";
 import { handleSignup, selfSignupEnabled } from "./signup.js";
+import { acceptInvite, isInviteAnswer } from "../intel/invites.js";
 import { aiDailyLimit, claimAiMessage, claimVoiceNote, voiceDailyLimit } from "./quota.js";
 import { transcribeAudio, voiceStatus, voiceMaxBytes } from "./transcribe.js";
 import * as t from "./templates.js";
@@ -34,7 +39,7 @@ export const NOT_REGISTERED_REPLY =
 
 // Opt-out / opt-in. Always handled by the keyword router, never by the
 // model, and without the session so an AI conversation can't swallow them.
-const COMPLIANCE_COMMAND = /^(stop|start)\s*$/i;
+const COMPLIANCE_COMMAND = /^(stop|start|less|weekly)\s*$/i;
 
 // Menu keywords and a bare greeting get the same fixed answer every time,
 // straight from the router: no AI call, no cost, and it works when the AI
@@ -199,7 +204,25 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
 
   try {
     const user = await User.findOne({ phoneE164: message.fromPhoneE164 });
-    if (!user && selfSignupEnabled()) {
+    // A member replying to a network invite; works even with self sign-up off.
+    // An existing account is only considered when no conversation is pending
+    // (an awaiting_* state, e.g. awaiting_order_confirmation), so a "yes" meant for that isn't taken.
+    let invited = null;
+    if (!user) {
+      invited = await acceptInvite({ phoneE164: message.fromPhoneE164, text: message.text });
+    } else if (!user.blocked && !user.messagingConsent?.optedIn && isInviteAnswer(message.text)) {
+      // idle and "ai" (saved after every AI turn) are not pending; awaiting_* are.
+      const pending = await getSessionStore().load(message.fromPhoneE164);
+      if (!/^awaiting_/.test(pending?.state ?? "")) {
+        invited = await acceptInvite({ phoneE164: message.fromPhoneE164, text: message.text, user });
+      }
+    }
+    if (invited) {
+      reply = invited.reply;
+      // Drop any half-finished self sign-up; the invite settled it.
+      if (!user) nextSession = { state: "idle", data: {} };
+      if (user) logTurn = { userId: user._id, handledBy: "system" };
+    } else if (!user && selfSignupEnabled()) {
       // Unknown number: the sign-up questions. No AI, no account data.
       const session = await getSessionStore().load(message.fromPhoneE164);
       ({ reply, nextSession } = await handleSignup({ message, session }));
@@ -327,13 +350,55 @@ function historyTurns() {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 6;
 }
 
+const CROPS_NUDGE = "\n\nTell me what you grow (e.g. *maize, beans*) and I'll send price alerts for it.";
+
+/**
+ * Registered sender, before the usual answer. Crops: a farmer we have already
+ * asked who answers with just a crop list gets it saved (no AI); a farmer with
+ * no crops who asks a price question is asked once what they grow. A price
+ * report from a coordinator or the team goes to the router, never the AI.
+ * @returns {Promise<{ reply: string, nextSession?: object, handledBy: "router" | "agent" | "system" }>}
+ */
+async function buildReply(ctx) {
+  const { user } = ctx;
+  const text = ctx.message.text?.trim() ?? "";
+  const isFarmer = user.role === "farmer";
+  const noCrops = !user.crops?.length;
+
+  if (isFarmer && noCrops && user.cropsAskedAt) {
+    const commodities = await Commodity.find().lean();
+    if (isBareCropList(text, commodities)) {
+      const crops = parseCrops(text, commodities);
+      await User.updateOne({ _id: user._id }, { $set: { crops } });
+      const labels = crops.map((key) => commodities.find((c) => c.key === key)?.label ?? labelFor({ item: key }));
+      return { reply: t.cropsSaved({ crops: labels }), nextSession: undefined, handledBy: "system" };
+    }
+  }
+
+  // "DAP 50kg 165000 Luwero" from a coordinator or the team. Anyone else, or an
+  // item we don't know ("sold 50kg 20000 in Kampala"), carries on as usual.
+  const report = parseReport(text);
+  if (report && (await canReportPrice(user, report))) {
+    const result = await route({ ...ctx, session: null, intent: { kind: "report_price", args: report } });
+    return { reply: formatReply(result), nextSession: undefined, handledBy: "router" };
+  }
+
+  const result = await buildAnswer(ctx);
+
+  if (isFarmer && noCrops && !user.cropsAskedAt && classifyIntent(text).intent === "price_check") {
+    await User.updateOne({ _id: user._id }, { $set: { cropsAskedAt: new Date() } });
+    return { ...result, reply: result.reply + CROPS_NUDGE };
+  }
+  return result;
+}
+
 /**
  * Registered sender. Fixed commands first; then the decision model decides:
  * simple requests get the keyword router's fixed reply, off-topic messages a
  * fixed notice, everything else the AI agent with the verdict and history.
  * @returns {Promise<{ reply: string, nextSession?: object, handledBy: "router" | "agent" | "system" }>}
  */
-async function buildReply(ctx) {
+async function buildAnswer(ctx) {
   const text = ctx.message.text?.trim() ?? "";
   if (COMPLIANCE_COMMAND.test(text)) return routerReply({ ...ctx, session: null });
   if (MENU_COMMAND.test(text)) {

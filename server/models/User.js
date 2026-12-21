@@ -47,6 +47,16 @@ const userSchema = new mongoose.Schema(
     // external buyer or seller who isn't yet in the system.
     location: { type: String, trim: true },
     createdAt: { type: Date, default: Date.now },
+    // Commodity keys this farmer grows (e.g. "maize"). Drives which weather
+    // cells and prices the intel jobs fetch for them.
+    crops: { type: [String], default: [] },
+    // When we last asked the farmer what they grow (avoids re-asking).
+    cropsAskedAt: { type: Date },
+    intelPrefs: {
+      weekly: { type: Boolean, default: false },
+      // LESS turns this off: weather warnings only, no price or harvest alerts.
+      priceAlerts: { type: Boolean, default: true },
+    },
     // Documented opt-in for non-transactional WhatsApp messages (price alerts,
     // daily digest, market warnings). Required by Meta's WhatsApp Business
     // Policy — `copy` stores the exact text the user agreed to at signup.

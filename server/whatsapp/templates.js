@@ -68,6 +68,31 @@ export function signupAskConsentAgain() {
   return `Please reply *YES* for price updates and alerts, or *NO* to skip them.`;
 }
 
+export function signupAskCrops() {
+  return `What do you grow? For example *maize, beans*.\nReply *SKIP* if you'd rather not say.`;
+}
+
+export function signupAskCropsAgain() {
+  return `Please list crops like *maize, beans*, or reply *SKIP*.`;
+}
+
+/** `crops` are display labels. */
+export function cropsSaved({ crops }) {
+  return `Saved: ${crops.join(", ")}. You'll get price alerts for these.`;
+}
+
+export function intelWeeklyOn() {
+  return `Done. You'll get a weekly summary for your crops every Monday.\nReply *LESS* to stop it.`;
+}
+
+/** Reply to LESS: price alerts and the weekly summary off, weather warnings stay. */
+export function intelLess() {
+  return (
+    `Done. You'll now only get weather warnings: no price alerts or weekly summary.\n` +
+    `Reply *STOP* to pause everything, *HELP* for the rest.`
+  );
+}
+
 export function signupComplete({ first_name, optedIn, networks = [] }) {
   const lines = [`You're set up, *${first_name}*.`];
   if (networks.length) {
@@ -76,6 +101,33 @@ export function signupComplete({ first_name, optedIn, networks = [] }) {
   lines.push(optedIn ? `We'll send you price updates and alerts.` : `We won't send you updates unless you ask.`);
   lines.push(``, `Try "Price of maize in Gulu", or reply *HELP* for more.`);
   return lines.join("\n");
+}
+
+// ── Network member invites (see intel/invites.js) ───────────────────────────
+
+/** Params for `agribridge_network_invite`: {{1}} who invited, {{2}} network. Single-line. */
+export function networkInviteParams({ inviter, network }) {
+  const oneLine = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+  return [oneLine(inviter) || "Agribridge", oneLine(network)];
+}
+
+/** The rendered template text; stored as the member's consent copy. */
+export function networkInviteCopy({ inviter, network }) {
+  const [who, group] = networkInviteParams({ inviter, network });
+  return (
+    `${who} added you to ${group} on Agribridge.\n` +
+    `We can send you weather and price alerts for your crops.\n` +
+    `Reply YES to join, or STOP to say no.`
+  );
+}
+
+/** Reply when an invited member says YES. */
+export function inviteAccepted({ first_name, network }) {
+  const group = String(network).replace(/\s+/g, " ").trim();
+  return (
+    `You're in, *${first_name}*. We'll send weather and price alerts for your crops in the ${group} network.\n` +
+    `Reply *STOP* any time to stop.`
+  );
 }
 
 export function signupStopped() {
@@ -285,4 +337,16 @@ export function transactionRecord({ qty, crop, grade, buyer, amount, order_ref, 
     "",
     `Keep this message as your receipt.`,
   ].join("\n");
+}
+
+// ── Farm intel (Meta templates; parameters must be single-line) ─────────────
+
+/** Params for `agribridge_farm_update`: {{1}} place, {{2}} alert lines. */
+export function intelAlertParams({ placeName, alerts }) {
+  return [placeName, alerts.map((a) => a.line).join(" · ")];
+}
+
+/** Params for `agribridge_weekly_summary`: {{1}} place, {{2}} one-line summary. */
+export function weeklyIntelParams({ placeName, summary }) {
+  return [placeName, summary];
 }

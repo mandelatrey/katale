@@ -1,3 +1,4 @@
+import { parseReport } from "../../intel/reports.js";
 import { CLASSIFIABLE_INTENTS, INTENT_REGISTRY } from "./registry.js";
 
 // A dependency-free offline classifier. An online model can later implement
@@ -19,6 +20,12 @@ const RULES = {
   ],
   latest_statement: [[/\b(latest\s+)?statements?\b|\bbalance\b/i, 0.82]],
   create_transaction: [[/\b(buy|sell|create\s+(a\s+)?transaction|new\s+transaction)\b/i, 0.85]],
+  // "DAP 50kg 165000 Luwero": the shape is the signal, parseReport is the test.
+  // Text that says "price" is more likely a question; it scores below report_price's minimum.
+  report_price: [
+    [{ test: (text) => parseReport(text) !== null && !/\bprices?\b/i.test(text) }, 0.95],
+    [{ test: (text) => parseReport(text) !== null }, 0.85],
+  ],
   cancel_transaction: [[/\bcancel\s+(TXN-\d+|[0-9a-f]{24})\b/i, 0.99]],
 };
 
@@ -46,6 +53,7 @@ export const INTENT_CRITERIA = {
   list_pending_payments: "Viewing pending or unpaid payments.",
   latest_statement: "Viewing an account statement or balance.",
   create_transaction: "Creating or recording a buy or sell transaction.",
+  report_price: "Reporting an item's price in a place, e.g. DAP 50kg 165000 Luwero.",
   cancel_transaction: "Cancelling an identified transaction.",
   none: "None of these, unclear, casual conversation, or insufficient information.",
 };

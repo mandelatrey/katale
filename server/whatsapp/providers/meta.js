@@ -151,8 +151,51 @@ export const metaProvider = {
     return { id: result.messages?.[0]?.id };
   },
 
+  /**
+   * Send an approved template message (body parameters only).
+   * Body parameters must be single-line and non-empty, or Meta rejects the send.
+   * @param {{ to: string, name: string, params: string[], lang?: string }} msg
+   */
+  async sendTemplate({ to, name, params, lang = process.env.META_TEMPLATE_LANG || "en" }) {
+    for (const p of params) {
+      if (typeof p !== "string" || p.trim() === "") throw invalidParams("Template parameter must be a non-empty string");
+      if (/[\n\t]/.test(p)) throw invalidParams("Template parameter must not contain newlines or tabs");
+    }
+    const phoneNumberId = process.env.META_PHONE_NUMBER_ID;
+    const accessToken = process.env.META_ACCESS_TOKEN;
+    if (!phoneNumberId || !accessToken) {
+      console.error("[meta] Missing META_PHONE_NUMBER_ID or META_ACCESS_TOKEN");
+      throw new Error("Meta WhatsApp not configured");
+    }
+
+    const response = await fetch(`${GRAPH_API_BASE}/${phoneNumberId}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        to: to.startsWith("+") ? to.slice(1) : to,
+        type: "template",
+        template: {
+          name,
+          language: { code: lang },
+          components: [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }],
+        },
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) {
+      const errorBody = await response.text();
+      console.error("[meta] sendTemplate failed:", response.status, errorBody);
+      throw Object.assign(new Error(`Meta API error: ${response.status}`), { status: response.status });
+    }
+  },
   downloadMedia: (mediaId, opts) => downloadMedia(mediaId, opts),
 };
+
+/** Thrown before any request is made, so the message definitely was not sent. */
+function invalidParams(message) {
+  return Object.assign(new Error(message), { code: "invalid_params" });
+}
 
 /**
  * Download a media file Meta holds for us (a voice note, say).

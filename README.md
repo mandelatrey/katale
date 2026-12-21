@@ -10,6 +10,9 @@ Interactive map showing Uganda's agricultural markets with real-time commodity p
 - Compare prices across locations
 - Transport cost estimates between markets
 - Price trend charts
+- Farm intel feed: daily weather forecasts and weekly crop and fertilizer
+  prices for each farmer network, WhatsApp alerts for farmers, and a
+  weather-and-prices card for coordinators (see "Farm intel feed")
 
 ## Quick Start
 
@@ -71,6 +74,11 @@ DB from scratch, `docker compose down -v` deletes the volume and
 | GET /api/prices/compare/:commodity | Compare prices across markets |
 | GET /api/prices/transport/:fromId/:toId | Estimate transport costs |
 | GET /api/prices/history/:commodity | Get price history |
+| GET /api/intel/networks/:id | A network's stored weather, prices and harvest outlook (admin, staff, its coordinator) |
+| GET /api/intel/freshness | When each intel job last succeeded, and its last errors |
+| POST /api/intel/reports/:id/confirm | Confirm a coordinator's price report (admin, staff) |
+| POST /api/farmer-networks/:id/invites | Invite a network's members to WhatsApp alerts |
+| GET /api/jobs/:name | Run a scheduled job: `weather`, `prices` or `alerts` (needs `CRON_SECRET`) |
 
 ## Environment Variables
 
@@ -144,8 +152,8 @@ at `/api/whatsapp`:
   signed with `META_APP_SECRET` (checked in production).
 - `GET  /api/whatsapp/health`: whether the database and AI are reachable.
 
-**Joining:** a number that doesn't belong to a User is asked three
-questions (name, district, and whether they want price updates and alerts)
+**Joining:** a number that doesn't belong to a User is asked its name,
+district, whether it wants price updates and alerts, and what it grows
 and then gets a farmer account (`server/whatsapp/signup.js`). No AI runs
 during sign-up. The account is marked `signupChannel: "whatsapp"` and
 `phoneVerified: true`, and the consent wording they answered is stored.
@@ -157,17 +165,150 @@ else goes to the OpenRouter tool-using agent
 (`server/ai/openrouter-agent.js`), with the keyword router as fallback.
 Everyone but admins gets 20 AI answers a day (`server/whatsapp/quota.js`,
 Uganda time); past that, keyword commands such as PRICE and STOCK still
-work.
+work. The agent answers weather and price questions from the farm intel
+store and says how old the data is (see "Farm intel feed").
+
+**Alert settings:** WEEKLY turns on a Monday summary for the farmer's crops;
+LESS turns off price alerts and the weekly summary, leaving weather warnings.
+
+**Network invites and price reports:** staff and coordinators can invite a
+network's members from its card; a member who replies YES becomes an opted-in
+farmer, with the invite wording stored as their consent. Coordinators can
+text a price (`DAP 50kg 165000 Luwero`); it shows as "reported" until a second
+report agrees or staff confirm it.
 
 **Blocking:** admins can block a user on the Users page. The bot then
 ignores that number and the user can't log in. STOP only pauses messages,
 and the user can undo it with START.
 
 Replies only go out within 24 hours of the user's last message. Messages
-we start ourselves (digests, alerts) would need approved Meta templates
-and aren't built yet.
+we start ourselves (farm alerts, weekly summaries, network invites) use
+approved Meta templates; see "Farm intel feed" below.
 
 **Local testing:** start the server with `WHATSAPP_DRY_RUN=1`, then run
 `npm run whatsapp:simulate -- --from +256700000001` in `server/` to chat
 with the bot from the terminal. Replies come back in the HTTP response
 instead of going to WhatsApp.
+
+## Farm intel feed
+
+Scheduled jobs keep a store of 7-day weather forecasts (Open-Meteo) and crop
+and farm-input prices (WFP Uganda, AfricaFertilizer) for the places and crops
+our farmers and networks actually have. Data is fetched once per weather cell
+(0.1°) and per item, not per farmer. Farmers get WhatsApp alerts and answers
+from the stored data, and coordinators and staff see a per-network card on
+the Farmer networks page. Code: `server/intel/` and `server/jobs/`.
+
+| Job | What it does | Vercel Cron (UTC) |
+| --- | --- | --- |
+| `weather` | 7-day forecast for every cell with a farmer or network | `0 2 * * *` (05:00 Kampala) |
+| `prices` | WFP crop prices and AfricaFertilizer input prices | `0 3 * * 1` (Mondays) |
+| `alerts` | at most one farm update per farmer per day (up to 4 lines; an alert already sent in the last 30 days is not repeated); weekly summary on Mondays | `30 3 * * *` |
+
+Weather is fetched live if a farmer asks about a place with no fresh forecast.
+Prices are only ever answered from the store, and the reply says how old the
+data is. Coordinator price reports over WhatsApp (`DAP 50kg 165000 Luwero`) show immediately as
+"reported", but don't trigger alerts until a second report agrees (±15 %
+within 14 days) or staff press Confirm on the network card.
+
+A farmer who replies LESS gets weather warnings only: no price or harvest
+alerts and no weekly summary.
+
+### Environment variables
+
+```
+CRON_SECRET=               # required; at least 16 random characters, e.g. `openssl rand -hex 24`. Without it every /api/jobs call is 401.
+WFP_UGA_CSV_URL=           # optional; defaults to the WFP Uganda food prices CSV on HDX
+AFRICAFERTILIZER_CSV_URL=  # optional; input prices are skipped (and logged in the job run) until it is set
+META_TEMPLATE_LANG=        # optional; language code the templates were approved in, default en
+JOB_TIME_BUDGET_MS=        # optional; how long one job call works before saving a cursor, default 8000. Keep it well below the function time limit (see below)
+JOB_MAX_HOPS=              # optional; how many times one scheduled call may continue itself in a fresh invocation, default 20
+JOBS_EVERY=                # optional, local only; e.g. 2m runs all jobs on a timer. Ignored when NODE_ENV=production
+```
+
+On Vercel, set `CRON_SECRET` in the project's environment variables: Vercel
+sends it to cron routes as `Authorization: Bearer <CRON_SECRET>`.
+
+**Function time limit.** `vercel.json` uses the legacy `builds` config, which
+can't be combined with the `functions` block where `maxDuration` is set, so
+this repo doesn't set one and the project's default applies. With Fluid
+compute (Vercel's default) that is 300 s on Hobby, which is also Hobby's
+maximum; check Settings → Functions if Fluid compute is off, where the limit
+is much lower. A job checks `JOB_TIME_BUDGET_MS` only between chunks, so the
+budget plus one chunk must fit in the limit. The first step of a run also
+builds the demand list (each new place is geocoded, 5 s timeout) and the
+prices job downloads its CSV (30 s timeout), so leave room for those: the
+default 8000 ms is safe under 300 s; under a much shorter limit a slow
+download alone can exceed it.
+
+### Launch checklist
+
+1. **Submit three templates to Meta** (WhatsApp Manager → Message templates),
+   category **Utility**, in the language set in `META_TEMPLATE_LANG`. Names and
+   body must match exactly; each line below is one line of the body:
+
+   `agribridge_farm_update`
+   ```
+   Agribridge update for {{1}}
+   {{2}}
+   Reply PRICES for more, LESS for fewer alerts.
+   ```
+
+   `agribridge_weekly_summary`
+   ```
+   Agribridge weekly summary for {{1}}
+   {{2}}
+   Reply LESS to stop weekly summaries.
+   ```
+
+   `agribridge_network_invite`
+   ```
+   {{1}} added you to {{2}} on Agribridge.
+   We can send you weather and price alerts for your crops.
+   Reply YES to join, or STOP to say no.
+   ```
+
+   The invite text is stored as the member's consent copy, so don't reword it
+   in Meta without changing `networkInviteCopy` in
+   `server/whatsapp/templates.js` too. Nothing outbound works until all three
+   templates are approved.
+2. **Set the environment variables** above (at least `CRON_SECRET`).
+3. **Seed the input list** once: `npm --prefix server run seed:inputs`.
+   Against a `mongodb+srv://` (Atlas) URI the seed guard refuses to run, so
+   use `FORCE_SEED=1 npm --prefix server run seed:inputs`. This script only
+   upserts the `Input` list and deletes nothing.
+4. **Deploy.** `vercel.json` registers the three crons.
+5. **Run each job once by hand** (below) and check the network card's footer
+   ("Weather updated … · Prices updated …").
+6. **Invite members:** on a network's card, press "Invite members to alerts".
+   Members who reply YES become opted-in farmers. New WhatsApp sign-ups are
+   asked what they grow; existing farmers are asked once, the first time they
+   ask about prices.
+
+### Running jobs
+
+- **Once, locally:** `npm run job -- weather` (or `prices`, `alerts`). Refuses
+  `mongodb+srv://` URIs unless `FORCE_JOB=1`.
+- **On a timer, locally:** `JOBS_EVERY=2m npm run dev`. The webhook process
+  doesn't run the timer, so jobs don't run twice.
+- **Against a deployment:**
+  ```bash
+  curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/jobs/weather
+  ```
+  A call works for `JOB_TIME_BUDGET_MS`, then saves its place and continues
+  in a fresh invocation, up to `JOB_MAX_HOPS` times; calling again resumes
+  it. An unfinished `weather` or `prices` run carries on at the next call,
+  even on a later day. `alerts` starts a new run every Kampala day; if the
+  previous day's run didn't finish, the new run says so
+  (`counts.previousIncomplete` on the run, and a line in `lastErrors` from
+  `GET /api/intel/freshness`).
+  Runs are recorded in the `jobruns` collection.
+- **Faster than once a day in testing:** Vercel Hobby runs each cron at most
+  once a day, and may fire it any time within the scheduled hour. For
+  more frequent runs, point an external scheduler such as
+  [cron-job.org](https://cron-job.org) or Upstash QStash at the same URLs
+  with the `Authorization` header.
+- **See the card without outside sources:** `npm --prefix server run
+  seed:intel-demo` creates two "Demo:" networks with weather, prices and a
+  reported price. It never touches other networks, but its national input
+  prices are newer than real ones, so use it only on a development database.

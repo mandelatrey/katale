@@ -1,7 +1,7 @@
 // Self sign-up for numbers the app doesn't know yet.
 //
-// A first message from an unknown number starts a three-question form:
-// name, district, and whether they want price updates and alerts. The
+// A first message from an unknown number starts a four-question form:
+// name, district, whether they want price updates and alerts, and crops. The
 // account is only created after the last answer, so someone who stops
 // halfway leaves nothing behind (the session expires after 30 minutes).
 //
@@ -10,6 +10,8 @@
 // signing up costs nothing.
 
 import User from "../models/User.js";
+import Commodity from "../models/Commodity.js";
+import { parseCrops } from "../intel/crops.js";
 import { networksForPhone } from "../services/farmerNetworks.js";
 import * as t from "./templates.js";
 import { maskPhone } from "./log.js";
@@ -18,11 +20,13 @@ export const SIGNUP_STATES = {
   name: "signup_name",
   district: "signup_district",
   consent: "signup_consent",
+  crops: "signup_crops",
 };
 
 const IDLE = { state: "idle", data: {} };
-const STOP = /^(stop|cancel|unsubscribe|quit)$/i;
-const YES = /^(yes|y|yeah|yep|yes please|ok|okay|sure|ndiyo|yee|ye)$/i;
+export const STOP = /^(stop|cancel|unsubscribe|quit)$/i;
+export const YES = /^(yes|y|yeah|yep|yes please|ok|okay|sure|ndiyo|yee|ye)$/i;
+const SKIP = /^skip$/i;
 const NO = /^(no|n|nope|no thanks|not now|hapana|nedda)$/i;
 // Words people send instead of a name or district.
 const NOT_A_NAME =
@@ -84,11 +88,37 @@ export async function handleSignup({ message, session }) {
         }
         return { reply: t.signupAskConsentAgain(), nextSession: session };
       }
+      return {
+        reply: t.signupAskCrops(),
+        // Consent is given now, not when the account is created after the crops answer.
+        nextSession: {
+          state: SIGNUP_STATES.crops,
+          data: { ...data, optedIn, ...(optedIn ? { optedInAt: new Date().toISOString() } : {}) },
+        },
+      };
+    }
+
+    case SIGNUP_STATES.crops: {
+      if (!data.name) {
+        return { reply: t.signupWelcome(), nextSession: { state: SIGNUP_STATES.name, data: {} } };
+      }
+      let crops = [];
+      if (!SKIP.test(text.replace(/[.!]+$/, ""))) {
+        crops = parseCrops(text, await Commodity.find().lean());
+        if (!crops.length && !data.cropsAttempts) {
+          return {
+            reply: t.signupAskCropsAgain(),
+            nextSession: { state: SIGNUP_STATES.crops, data: { ...data, cropsAttempts: 1 } },
+          };
+        }
+      }
       const user = await createFarmer({
         phoneE164: message.fromPhoneE164,
         name: data.name,
         district: data.district,
-        optedIn,
+        optedIn: !!data.optedIn,
+        optedInAt: data.optedInAt,
+        crops,
       });
       const networks = await networksForPhone(user.phoneE164);
       console.log(
@@ -111,9 +141,10 @@ export async function handleSignup({ message, session }) {
   }
 }
 
-async function createFarmer({ phoneE164, name, district, optedIn }) {
+async function createFarmer({ phoneE164, name, district, optedIn, optedInAt, crops = [] }) {
+  const at = optedInAt ? new Date(optedInAt) : new Date();
   const consent = optedIn
-    ? { optedIn: true, optedInAt: new Date(), copy: t.signupAskConsent(), channel: "whatsapp" }
+    ? { optedIn: true, optedInAt: Number.isNaN(at.getTime()) ? new Date() : at, copy: t.signupAskConsent(), channel: "whatsapp" }
     : { optedIn: false, channel: "whatsapp" };
   try {
     return await User.create({
@@ -121,6 +152,7 @@ async function createFarmer({ phoneE164, name, district, optedIn }) {
       phoneE164,
       role: "farmer",
       location: district,
+      crops,
       phoneVerified: true,
       signupChannel: "whatsapp",
       messagingConsent: consent,

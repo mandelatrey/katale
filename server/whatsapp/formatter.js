@@ -3,6 +3,7 @@
 // body the provider will send. Template wording lives in templates.js.
 
 import * as t from "./templates.js";
+import { formatNumber } from "../intel/format.js";
 import { fmtDate, fmtMoney, humanize } from "../ai/present.js";
 
 export function formatReply(result) {
@@ -33,7 +34,13 @@ export function formatReply(result) {
       return t.resumed({ first_name: result.first_name });
 
     case "less_notifications":
-      return "Got it — we'll send fewer updates. Reply *STOP* to pause entirely, *HELP* for everything else.";
+      // Only farmers get alerts, so only they are told what LESS changed.
+      return result.farmer
+        ? t.intelLess()
+        : "Got it — we'll send fewer updates. Reply *STOP* to pause entirely, *HELP* for everything else.";
+
+    case "intel_weekly_on":
+      return t.intelWeeklyOn();
 
     case "more_info":
       return "Reply *PRICE* for prices, *STOCK* for what we're buying now, or *HELP* for everything else.";
@@ -93,6 +100,11 @@ export function formatReply(result) {
 
     case "cancel_transaction":
       return `Transaction ${result.transaction?.transactionId ?? ""} cancelled.`.trim();
+
+    case "report_recorded": {
+      const district = result.district.charAt(0).toUpperCase() + result.district.slice(1);
+      return `Thanks. Recorded ${result.item} ${result.unit} at ${formatNumber(result.price)} in ${district}. It shows as "reported" until confirmed.`;
+    }
 
     case "error":
       return result.message || "Something went wrong. Please try again.";

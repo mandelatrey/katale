@@ -11,6 +11,7 @@
     "whatsapp": "cd server && npm run dev:webhook",
     "ngrok": "node scripts/ngrok.mjs",
     "whatsapp:simulate": "cd server && npm run whatsapp:simulate --",
+    "job": "npm --prefix server run job --",
     "seed": "cd server && npm run seed",
     "seed:pages": "cd server && node seedPages.js",
     "create:admin": "cd server && npm run create:admin",
