@@ -187,6 +187,57 @@ describe("prices job", () => {
     expect(reqs.find((q) => q.item === "sorghum").servedAt).toBeFalsy(); // nothing found, retry next run
   });
 
+  it("saves one chunk per step with a cursor, checks existence in one query per chunk, and resumes", async () => {
+    await seed();
+    vi.stubEnv("AFRICAFERTILIZER_CSV_URL", "");
+    const { pricesJob } = await import("../jobs/prices.js");
+    const fetchImpl = csvFetch({ "wfp.csv": wfpCsv });
+    const exists = vi.spyOn(IntelRecord, "exists");
+    const find = vi.spyOn(IntelRecord, "find");
+    const deps = { fetchImpl, priceChunkSize: 2 };
+    try {
+      const first = await pricesJob.step(null, { now, deps });
+      expect(first.done).toBe(false);
+      expect(first.cursor).toMatchObject({ i: 0, offset: 2 });
+      expect(first.counts.wfpHdx_records).toBe(2);
+      expect(await IntelRecord.countDocuments({ topic: "crop_price" })).toBe(2);
+
+      // The invocation is killed after the next chunk but before its cursor is
+      // saved: the next call repeats that chunk from the saved cursor, without duplicates.
+      const second = await pricesJob.step(first.cursor, { now, deps });
+      expect(second.cursor).toMatchObject({ i: 1, offset: 0 });
+      expect(second.counts.wfpHdx_records).toBe(1);
+      const retried = await pricesJob.step(first.cursor, { now, deps });
+      expect(retried.counts.wfpHdx_records).toBe(0);
+      expect(retried.cursor).toMatchObject({ i: 1, offset: 0 });
+
+      expect(await IntelRecord.countDocuments({ topic: "crop_price" })).toBe(3);
+      expect(await Price.countDocuments()).toBe(3);
+      expect(exists).not.toHaveBeenCalled();
+      expect(find.mock.calls.filter(([q]) => q?.topic === "crop_price")).toHaveLength(3); // one per chunk
+      expect(fetchImpl).toHaveBeenCalledTimes(1); // the download is reused between chunks in one process
+    } finally {
+      exists.mockRestore();
+      find.mockRestore();
+    }
+  });
+
+  it("a run that runs out of budget is partial, and the next call finishes it", async () => {
+    await seed();
+    vi.stubEnv("AFRICAFERTILIZER_CSV_URL", "");
+    const fetchImpl = csvFetch({ "wfp.csv": wfpCsv });
+    let t = NOW;
+    const ticking = () => (t += 1000);
+    const first = await runJob("prices", { now: ticking, deps: { fetchImpl, priceChunkSize: 1 }, budgetMs: 1500 });
+    expect(first.status).toBe("partial");
+    expect(first.cursor.offset).toBeGreaterThan(0);
+    const second = await runJob("prices", { now: () => NOW + 60_000, deps: { fetchImpl, priceChunkSize: 1 }, budgetMs: 60_000 });
+    expect(String(second._id)).toBe(String(first._id));
+    expect(second.status).toBe("done");
+    expect(second.counts.wfpHdx_records).toBe(3);
+    expect(await IntelRecord.countDocuments({ topic: "crop_price" })).toBe(3);
+  });
+
   const wfpHeader = "date,admin1,admin2,market,market_id,latitude,longitude,category,commodity,commodity_id,unit,priceflag,pricetype,currency,price,usdprice";
 
   it("keeps same-day retail and wholesale prices as distinct records and Price rows", async () => {

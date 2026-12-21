@@ -198,12 +198,23 @@ CRON_SECRET=               # required; at least 16 random characters, e.g. `open
 WFP_UGA_CSV_URL=           # optional; defaults to the WFP Uganda food prices CSV on HDX
 AFRICAFERTILIZER_CSV_URL=  # optional; input prices are skipped (and logged in the job run) until it is set
 META_TEMPLATE_LANG=        # optional; language code the templates were approved in, default en
-JOB_TIME_BUDGET_MS=        # optional; how long one job call works before saving a cursor, default 8000
+JOB_TIME_BUDGET_MS=        # optional; how long one job call works before saving a cursor, default 8000. Keep it well below the function time limit (see below)
 JOBS_EVERY=                # optional, local only; e.g. 2m runs all jobs on a timer. Ignored when NODE_ENV=production
 ```
 
 On Vercel, set `CRON_SECRET` in the project's environment variables: Vercel
 sends it to cron routes as `Authorization: Bearer <CRON_SECRET>`.
+
+**Function time limit.** `vercel.json` uses the legacy `builds` config, which
+can't be combined with the `functions` block where `maxDuration` is set, so
+this repo doesn't set one and the project's default applies. With Fluid
+compute (Vercel's default) that is 300 s on Hobby, which is also Hobby's
+maximum; check Settings → Functions if Fluid compute is off, where the limit
+is much lower. A job checks `JOB_TIME_BUDGET_MS` only between chunks, so the
+budget plus one chunk must fit in the limit. The first step of a run also
+builds the demand list (each new place is geocoded, 5 s timeout) and the
+prices job downloads its CSV (30 s timeout), so leave room for those: the
+default 8000 ms is safe under 300 s, but not under a 10 s limit.
 
 ### Launch checklist
 
