@@ -11,6 +11,7 @@ import { evaluateAlerts, labelFor } from "../intel/rules.js";
 import { INPUT_META } from "../intel/cropInputs.js";
 import { confirmReport } from "../intel/reports.js";
 import { JOB_ORDER } from "../jobs/index.js";
+import { INTEL_CONFIG } from "../intel/config.js";
 
 const WEATHER_FLAG_KINDS = new Set(["heavy_rain", "dry_spell"]);
 const round = (n) => (Number.isFinite(n) ? Math.round(n) : null);
@@ -48,7 +49,12 @@ async function weatherFor(place, now) {
   const flags = evaluateAlerts({ forecast: record.payload, today: now })
     .filter((a) => WEATHER_FLAG_KINDS.has(a.kind))
     .map((a) => a.line);
-  return { asOf: record.observedAt || record.fetchedAt, source: record.source, days, flags };
+  // Days within the alert window that meet the heavy-rain threshold.
+  const flaggedDates = days
+    .slice(0, INTEL_CONFIG.heavyRainWithinDays)
+    .filter((d) => (d.rainMm ?? 0) >= INTEL_CONFIG.heavyRainMmPerDay)
+    .map((d) => d.date);
+  return { asOf: record.observedAt || record.fetchedAt, source: record.source, days, flags, flaggedDates };
 }
 
 export async function getNetworkIntel(params, actor, { now = new Date() } = {}) {

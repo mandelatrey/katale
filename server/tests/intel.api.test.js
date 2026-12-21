@@ -87,6 +87,7 @@ describe("intel dashboard API", () => {
     expect(res.body.weather).toMatchObject({ source: "Open-Meteo" });
     expect(res.body.weather.days).toHaveLength(2);
     expect(res.body.weather.flags.some((f) => /Heavy rain/.test(f))).toBe(true);
+    expect(res.body.weather.flaggedDates).toEqual([res.body.weather.days.find((d) => d.rainMm >= 30).date]);
     const maize = res.body.prices.find((p) => p.item === "maize");
     expect(maize).toMatchObject({
       kind: "crop",

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Check } from './Icons';
 import * as intelApi from '../api/intel.js';
 import { apiErrorMessage } from './FarmerNetworkMembers.jsx';
@@ -8,9 +8,12 @@ import { apiErrorMessage } from './FarmerNetworkMembers.jsx';
 // the "Reported" tag only.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Mirrors VALIDITY_MS in server/intel/config.js. Data older than twice its
-// validity window is shown as stale.
-const VALIDITY_MS = { weather: DAY_MS, prices: 14 * DAY_MS };
+// Mirrors VALIDITY_MS in server/intel/config.js (weather 24 h, crop prices
+// 14 d, input prices 45 d). Data older than twice its window is stale. Price
+// rows use the server's per-record `fresh` flag (which applies the per-kind
+// window); the footer covers the whole prices job, so it uses the shortest
+// price window (crops).
+const VALIDITY_MS = { weather: DAY_MS, crop_price: 14 * DAY_MS, input_price: 45 * DAY_MS };
 const TZ = 'Africa/Kampala';
 
 const num = (n) => Math.round(n).toLocaleString('en-US');
@@ -48,10 +51,7 @@ const buttonStyle = {
 };
 
 function WeatherStrip({ weather }) {
-  const flagged = new Set();
-  // The server returns flag lines, not dates; highlight days from the numbers
-  // the same rules use (heavy rain >= 30 mm in the next 3 days).
-  weather.days.slice(0, 3).forEach((d) => { if ((d.rainMm ?? 0) >= 30) flagged.add(d.date); });
+  const flagged = new Set(weather.flaggedDates ?? []);
   return (
     <div>
       <div style={titleStyle}>Next 7 days</div>
@@ -92,12 +92,13 @@ function WeatherStrip({ weather }) {
   );
 }
 
-function Change({ pct }) {
+// A rise is good news for a crop price and bad news for an input price.
+function Change({ pct, kind }) {
   if (pct == null) return <span style={{ color: 'var(--text-subtle)' }}>—</span>;
   if (pct === 0) return <span style={{ color: 'var(--text-muted)' }}>0%</span>;
   const up = pct > 0;
   return (
-    <span style={{ color: up ? 'var(--accent)' : 'var(--danger)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>
+    <span style={{ color: (up === (kind !== 'input')) ? 'var(--accent)' : 'var(--danger)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>
       {up ? '▲' : '▼'} {Math.abs(pct)}%
     </span>
   );
@@ -125,7 +126,7 @@ function PricesTable({ prices, canConfirm, confirming, onConfirm }) {
                   {num(p.price)}
                   <div style={{ color: 'var(--text-subtle)', fontSize: 11 }}>{p.currency}/{p.unit}</div>
                 </td>
-                <td style={tdStyle}><Change pct={p.changePct} /></td>
+                <td style={tdStyle}><Change pct={p.changePct} kind={p.kind} /></td>
                 <td style={{ ...tdStyle, color: p.fresh ? 'var(--text-muted)' : 'var(--danger)' }}>
                   <div style={{ color: 'var(--text)' }}>{p.market || 'National'}</div>
                   {p.reported ? (
@@ -201,7 +202,7 @@ function Footer({ freshness, now }) {
     <div style={{ fontSize: 11, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
       {part('Weather', 'weather', VALIDITY_MS.weather)}
       <span style={{ color: 'var(--text-subtle)' }}>·</span>
-      {part('Prices', 'prices', VALIDITY_MS.prices)}
+      {part('Prices', 'prices', VALIDITY_MS.crop_price)}
     </div>
   );
 }
@@ -212,18 +213,22 @@ export default function NetworkIntelCard({ networkId, canConfirm = false }) {
   const [actionError, setActionError] = useState('');
   const [invite, setInvite] = useState({ running: false, text: '', error: '' });
 
+  // Only the latest request may write state, and nothing after unmount.
+  const requestId = useRef(0);
   const load = useCallback(async () => {
+    const id = ++requestId.current;
     try {
       const [intel, freshness] = await Promise.all([intelApi.getNetworkIntel(networkId), intelApi.getFreshness()]);
-      setState({ loading: false, error: '', intel, freshness });
+      if (id === requestId.current) setState({ loading: false, error: '', intel, freshness });
     } catch (err) {
-      setState({ loading: false, error: apiErrorMessage(err), intel: null, freshness: [] });
+      if (id === requestId.current) setState({ loading: false, error: apiErrorMessage(err), intel: null, freshness: [] });
     }
   }, [networkId]);
 
   useEffect(() => {
     setState((s) => ({ ...s, loading: true }));
     load();
+    return () => { requestId.current += 1; };
   }, [load]);
 
   const confirm = async (recordId) => {

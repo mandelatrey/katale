@@ -3,25 +3,36 @@
 // Idempotent: records and job runs it wrote (source "demo" / counts.demo) are
 // replaced on every run. Never calls the geocoder. Refuses an Atlas URI
 // unless FORCE_SEED=1 (same guard as the other seed scripts).
+//
+// Only touches its own demo data: the two "Demo: ..." networks, Places for
+// their "(demo)" location texts (insert-only), and a demo market per network
+// placed 0.5 deg north of the district centre so demo weather and crop prices
+// never share a cell or market with real data. Two things are NOT isolated:
+// input prices are national (country:UG), and the "done" job runs feed the
+// freshness footer, so on a DB with real data the demo ones are newer. Use a
+// dev database.
 import "dotenv/config";
 import mongoose from "mongoose";
-import FarmerNetwork from "./models/FarmerNetwork.js";
-import Market from "./models/Market.js";
-import Place from "./models/Place.js";
-import IntelRecord from "./models/IntelRecord.js";
-import JobRun from "./models/JobRun.js";
-import Commodity from "./models/Commodity.js";
-import { networkProfile } from "./intel/profiles.js";
-import { cellId } from "./intel/cells.js";
-import { saveRecords } from "./intel/store.js";
-import { JOB_ORDER } from "./jobs/index.js";
-import { assertNotProd } from "./lib/seedGuard.js";
+import FarmerNetwork from "../models/FarmerNetwork.js";
+import Market from "../models/Market.js";
+import Place from "../models/Place.js";
+import IntelRecord from "../models/IntelRecord.js";
+import JobRun from "../models/JobRun.js";
+import Commodity from "../models/Commodity.js";
+import { networkProfile } from "../intel/profiles.js";
+import { cellId } from "../intel/cells.js";
+import { saveRecords } from "../intel/store.js";
+import { JOB_ORDER } from "../jobs/index.js";
+import { assertNotProd } from "../lib/seedGuard.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EAT_OFFSET_MS = 3 * 60 * 60 * 1000;
 const SOURCE = "demo";
 
 // Approximate district centres. Anything else falls back to Kampala.
+// Demo places are shifted north by DEMO_LAT_OFFSET so their weather cell is
+// never a real one.
+const DEMO_LAT_OFFSET = 0.5;
 const DISTRICTS = {
   kampala: { district: "Kampala", lat: 0.3476, lng: 32.5825 },
   wakiso: { district: "Wakiso", lat: 0.4044, lng: 32.4594 },
@@ -42,13 +53,13 @@ const DISTRICTS = {
 const DEMO_NETWORKS = [
   {
     name: "Demo: Luwero Maize & Beans Growers",
-    location: "Luwero",
+    location: "Luwero (demo)",
     contact: { name: "Demo Coordinator", phoneE164: "+256700000101", role: "Chairperson" },
     crops: [{ crop: "Maize", daysToReady: 9 }, { crop: "Beans", daysToReady: 16 }, { crop: "Coffee" }],
   },
   {
     name: "Demo: Masaka Coffee & Matooke Farmers",
-    location: "Masaka",
+    location: "Masaka (demo)",
     contact: { name: "Demo Coordinator 2", phoneE164: "+256700000102", role: "Secretary" },
     crops: [{ crop: "Coffee", daysToReady: 12 }, { crop: "Matooke" }, { crop: "Maize" }],
   },
@@ -97,20 +108,33 @@ function demoForecast(now) {
 
 async function ensurePlace(text) {
   const key = text.trim().toLowerCase();
-  const existing = await Place.findOne({ text: key });
-  if (existing?.status === "ok") return existing;
   const hit = Object.entries(DISTRICTS).find(([name]) => key.includes(name))?.[1] ?? DISTRICTS.kampala;
+  const lat = hit.lat + DEMO_LAT_OFFSET;
+  // Insert-only: an existing Place is never modified.
   return Place.findOneAndUpdate(
     { text: key },
     {
-      $set: {
-        status: "ok", lat: hit.lat, lng: hit.lng, district: hit.district, country: "UG",
-        cellId: cellId(hit.lat, hit.lng), resolvedAt: new Date(),
+      $setOnInsert: {
+        text: key, status: "ok", lat, lng: hit.lng, district: hit.district, country: "UG",
+        cellId: cellId(lat, hit.lng), resolvedAt: new Date(),
       },
-      $setOnInsert: { text: key },
     },
     { upsert: true, new: true },
   );
+}
+
+async function ensureDemoMarket(place) {
+  const name = `Demo market · ${place.district}`;
+  return Market.findOneAndUpdate(
+    { name },
+    {
+      $setOnInsert: {
+        name, region: "Demo", district: place.district, marketType: "wholesale",
+        location: { type: "Point", coordinates: [place.lng, place.lat] },
+      },
+    },
+    { upsert: true, new: true },
+  ).lean();
 }
 
 // Two observations a week apart so the card shows a change %.
@@ -150,12 +174,11 @@ async function seed() {
   }
 
   const commodities = await Commodity.find().lean();
-  const networks = await FarmerNetwork.find().lean();
+  const networks = await FarmerNetwork.find({ name: { $in: DEMO_NETWORKS.map((n) => n.name) } }).lean();
   const cells = new Map(); // cellId -> forecast written once
   const scheduled = [];
   const reported = [];
   const written = new Set(); // "item@place" keys so shared crops are written once
-  let skipped = 0;
 
   for (const network of networks) {
     if (!network.location) continue;
@@ -170,10 +193,7 @@ async function seed() {
       });
     }
 
-    const market = await Market.findOne({
-      location: { $near: { $geometry: { type: "Point", coordinates: [place.lng, place.lat] } } },
-    }).lean();
-    if (!market) console.warn(`No market with coordinates for ${network.name}; run "npm run seed" first.`);
+    const market = await ensureDemoMarket(place);
 
     const priced = profile.crops.filter((c) => CROP_PRICES[c]);
     for (const crop of priced) {
@@ -187,7 +207,7 @@ async function seed() {
           payload: { price: Math.round(price * 1.04), unit, currency: "UGX", priceType: "wholesale" },
           source: SOURCE, observedAt: new Date(now - DAY_MS),
         });
-      } else if (market) {
+      } else {
         const key = `${crop}@${market._id}`;
         if (written.has(key)) continue;
         written.add(key);
@@ -195,7 +215,7 @@ async function seed() {
           { topic: "crop_price", item: crop, place: `market:${market._id}`, market: market._id },
           CROP_PRICES[crop], now,
         ));
-      } else skipped++;
+      }
     }
     for (const input of profile.inputs) {
       const key = `${input}@UG`;
@@ -218,7 +238,7 @@ async function seed() {
   console.log(
     `Seeded demo intel for ${networks.length} networks: ${inserted} scheduled records, ` +
       `${insertedReports} reported, ${JOB_ORDER.length} job runs` +
-      (skipped ? ` (${skipped} crop prices skipped: no market)` : ""),
+      ". Input prices are national: they shadow real input prices on this DB.",
   );
   await mongoose.disconnect();
 }

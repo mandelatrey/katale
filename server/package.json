@@ -8,7 +8,7 @@
     "job": "node scripts/runJob.js",
     "seed": "node seed.js",
     "seed:inputs": "node seedInputs.js",
-    "seed:intel-demo": "node seedIntelDemo.js",
+    "seed:intel-demo": "node scripts/seedIntelDemo.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "migrate:users": "node scripts/addUsers.js",
