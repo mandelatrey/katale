@@ -22,13 +22,21 @@ const waitUntilMock = vi.fn();
 vi.mock("@vercel/functions", () => ({ waitUntil: waitUntilMock }));
 
 const sendOutbound = vi.fn(async () => ({ id: "wamid.out.test" }));
+const downloadMediaMock = vi.fn();
 vi.mock("../whatsapp/providers/meta.js", () => ({
   metaProvider: {
     name: "meta",
     verifyRequest: () => true,
     parseInbound: async (req) => req.body.message ?? null,
     sendOutbound,
+    downloadMedia: downloadMediaMock,
   },
+}));
+
+const transcribeMock = vi.fn();
+vi.mock("../whatsapp/transcribe.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  transcribeAudio: transcribeMock,
 }));
 
 const runAgentMock = vi.fn();
@@ -624,5 +632,147 @@ describe("POST /api/whatsapp/webhook", () => {
       const res = await request(makeApp()).get("/api/whatsapp/health");
       expect(res.body.decision).toEqual({ enabled: true, model: "nvidia/nemotron-3.5-decision-8b" });
     });
+  });
+});
+
+describe("POST /api/whatsapp/webhook — voice notes", () => {
+  const AGENT = { reply: "Maize is UGX 1,200/kg in Kampala.", nextSession: { state: "ai", data: {}, history: [] } };
+
+  beforeEach(() => {
+    sendOutbound.mockClear();
+    runAgentMock.mockReset();
+    runAgentMock.mockResolvedValue(AGENT);
+    decideMock.mockReset();
+    decideMock.mockResolvedValue(null);
+    downloadMediaMock.mockReset();
+    downloadMediaMock.mockResolvedValue({ bytes: Buffer.from("OggS fake audio"), mimeType: "audio/ogg; codecs=opus" });
+    transcribeMock.mockReset();
+    process.env.OPENROUTER_API_KEY = "test-key";
+    delete process.env.WHATSAPP_AI_MIDDLEWARE;
+    delete process.env.WHATSAPP_SELF_SIGNUP;
+    delete process.env.WHATSAPP_AI_DAILY_LIMIT;
+    delete process.env.WHATSAPP_VOICE;
+    delete process.env.WHATSAPP_VOICE_DAILY_LIMIT;
+  });
+
+  /** POST a voice note as parseInbound returns it, and wait for the reply. */
+  async function deliverVoice(from, mediaId = `media.${seq}`) {
+    waitUntilMock.mockClear();
+    const res = await request(makeApp())
+      .post("/api/whatsapp/webhook")
+      .send({
+        message: {
+          messageId: `wamid.voice.${Date.now()}.${seq++}`,
+          fromPhoneE164: from,
+          text: "[audio]",
+          audio: { mediaId, mimeType: "audio/ogg; codecs=opus", voice: true },
+        },
+      });
+    expect(res.status).toBe(200);
+    await waitUntilMock.mock.calls[0][0];
+    return sendOutbound.mock.calls.at(-1)?.[0];
+  }
+
+  it("transcribes a voice note and answers it like typed text, showing what was heard", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    await User.create({ name: "Amina Farmer", phoneE164: "+256700000301", role: "farmer" });
+    transcribeMock.mockResolvedValue({ text: "What is the price of maize in Kampala?", cost: 0.0001 });
+
+    const sent = await deliverVoice("+256700000301", "media.abc");
+
+    expect(downloadMediaMock).toHaveBeenCalledWith("media.abc", expect.objectContaining({ maxBytes: expect.any(Number) }));
+    expect(transcribeMock).toHaveBeenCalledWith({
+      bytes: Buffer.from("OggS fake audio"),
+      mimeType: "audio/ogg; codecs=opus",
+    });
+    expect(runAgentMock).toHaveBeenCalledTimes(1);
+    expect(runAgentMock.mock.calls[0][0].message.text).toBe("What is the price of maize in Kampala");
+    expect(sent.text).toBe(`🎤 _"What is the price of maize in Kampala"_\n\n${AGENT.reply}`);
+
+    // The log keeps the words (marked as spoken), and the reply without the echo.
+    const docs = await WhatsappMessage.find({ phoneE164: "+256700000301" }).sort({ createdAt: 1, _id: 1 }).lean();
+    expect(docs.map((d) => d.text)).toEqual([
+      "[voice note] What is the price of maize in Kampala",
+      AGENT.reply,
+    ]);
+  });
+
+  it("sends a spoken keyword command to the keyword router", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    await User.create({ name: "Amina Farmer", phoneE164: "+256700000302", role: "farmer" });
+    transcribeMock.mockResolvedValue({ text: "Stock." });
+
+    const sent = await deliverVoice("+256700000302");
+    expect(sent.text).toMatch(/not buying anything/);
+    expect(runAgentMock).not.toHaveBeenCalled();
+  });
+
+  it("asks the sender to try again when nothing was heard or transcription fails", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    await User.create({ name: "Amina Farmer", phoneE164: "+256700000303", role: "farmer" });
+
+    transcribeMock.mockResolvedValueOnce({ text: "" });
+    expect((await deliverVoice("+256700000303")).text).toMatch(/couldn't make out that voice note/);
+
+    transcribeMock.mockRejectedValueOnce(new Error("OpenRouter transcription HTTP 502"));
+    expect((await deliverVoice("+256700000303")).text).toMatch(/couldn't make out that voice note/);
+
+    downloadMediaMock.mockRejectedValueOnce(new Error("media download HTTP 404"));
+    expect((await deliverVoice("+256700000303")).text).toMatch(/couldn't make out that voice note/);
+
+    expect(runAgentMock).not.toHaveBeenCalled();
+    const logged = await WhatsappMessage.find({ phoneE164: "+256700000303", role: "user" }).lean();
+    expect(logged.map((d) => d.text)).toEqual(["[voice note]", "[voice note]", "[voice note]"]);
+  });
+
+  it("refuses voice notes that are too long, without transcribing them", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    await User.create({ name: "Amina Farmer", phoneE164: "+256700000304", role: "farmer" });
+    downloadMediaMock.mockRejectedValueOnce(Object.assign(new Error("too big"), { tooLarge: true }));
+
+    expect((await deliverVoice("+256700000304")).text).toMatch(/too long for me/);
+    expect(transcribeMock).not.toHaveBeenCalled();
+  });
+
+  it("stops transcribing after the daily voice limit, but not for admins", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    process.env.WHATSAPP_VOICE_DAILY_LIMIT = "2";
+    await User.create({ name: "Amina Farmer", phoneE164: "+256700000305", role: "farmer" });
+    await User.create({ name: "Ada Admin", phoneE164: "+256700000306", role: "admin" });
+    transcribeMock.mockResolvedValue({ text: "where is maize cheapest?" });
+
+    await deliverVoice("+256700000305");
+    await deliverVoice("+256700000305");
+    expect((await deliverVoice("+256700000305")).text).toMatch(/most voice notes I can listen to today/);
+    expect(transcribeMock).toHaveBeenCalledTimes(2);
+
+    // Typed questions still work.
+    expect((await deliver("+256700000305", "and beans?")).text).toBe(AGENT.reply);
+
+    for (let i = 0; i < 3; i++) await deliverVoice("+256700000306");
+    expect(transcribeMock).toHaveBeenCalledTimes(5);
+  });
+
+  it("asks for text when voice is turned off", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    process.env.WHATSAPP_VOICE = "0";
+    await User.create({ name: "Amina Farmer", phoneE164: "+256700000307", role: "farmer" });
+
+    expect((await deliverVoice("+256700000307")).text).toMatch(/can't listen to voice notes right now/);
+    expect(downloadMediaMock).not.toHaveBeenCalled();
+    expect(transcribeMock).not.toHaveBeenCalled();
+  });
+
+  it("never transcribes for unknown numbers signing up", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const sent = await deliverVoice("+256700000308");
+    expect(sent.text).toMatch(/Welcome to \*Agribridge\*/);
+    expect(downloadMediaMock).not.toHaveBeenCalled();
+    expect(transcribeMock).not.toHaveBeenCalled();
+  });
+
+  it("reports voice settings on /health", async () => {
+    const res = await request(makeApp()).get("/api/whatsapp/health");
+    expect(res.body.voice).toMatchObject({ enabled: true, model: "openai/gpt-4o-mini-transcribe", dailyLimit: 30 });
   });
 });

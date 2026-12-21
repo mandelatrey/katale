@@ -43,3 +43,38 @@ export async function claimAiMessage(user) {
     return { allowed: true, limit };
   }
 }
+
+// Voice notes are transcribed before anything else happens to them, so they
+// have their own cap: a farmer over the AI limit can still send "price
+// maize" by voice, but nobody can send a thousand voice notes a day.
+//
+// WHATSAPP_VOICE_DAILY_LIMIT   voice notes transcribed per user per day, default 30; 0 = no cap.
+
+const DEFAULT_VOICE_LIMIT = 30;
+
+export function voiceDailyLimit() {
+  const raw = process.env.WHATSAPP_VOICE_DAILY_LIMIT;
+  if (raw === undefined || raw === "") return DEFAULT_VOICE_LIMIT;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_VOICE_LIMIT;
+}
+
+/**
+ * Count one voice note for this user and say whether it is within today's cap.
+ * @returns {Promise<{ allowed: boolean, limit: number | null, used?: number }>}
+ */
+export async function claimVoiceNote(user) {
+  const limit = voiceDailyLimit();
+  if (!limit || user?.role === "admin") return { allowed: true, limit: null };
+  try {
+    const usage = await WhatsappUsage.findOneAndUpdate(
+      { userId: user._id, day: kampalaDay() },
+      { $inc: { voiceNotes: 1 } },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    ).lean();
+    return { allowed: usage.voiceNotes <= limit, limit, used: usage.voiceNotes };
+  } catch (err) {
+    console.error(`[whatsapp] voice note count failed, allowing it: ${err.message}`);
+    return { allowed: true, limit };
+  }
+}
