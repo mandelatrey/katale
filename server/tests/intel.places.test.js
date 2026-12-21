@@ -91,12 +91,19 @@ describe("resolvePlace", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it("returns null without caching on network errors", async (ctx) => {
+  it("returns null without caching on network errors, with a timeout and one log line each", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const thrower = vi.fn().mockRejectedValue(new Error("boom"));
     expect(await resolvePlace("Gulu", { fetchImpl: thrower })).toBeNull();
+    expect(thrower.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/geocod.*boom/i);
     const notOk = vi.fn().mockResolvedValue({ ok: false, status: 503 });
     expect(await resolvePlace("Gulu", { fetchImpl: notOk })).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn.mock.calls[1][0]).toMatch(/503/);
+    warn.mockRestore();
     expect(await Place.countDocuments()).toBe(0);
     const good = vi.fn().mockResolvedValue(
       okJson({ results: [{ latitude: 2.77, longitude: 32.3, admin1: "Northern" }] }),

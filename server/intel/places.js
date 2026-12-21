@@ -3,17 +3,23 @@ import { cellId } from "./cells.js";
 
 const GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search";
 const COUNTRY = "UG";
+const GEOCODE_TIMEOUT_MS = 5000;
 
 // Returns { ok: true, hit } (hit is null for no result) or { ok: false } on a
-// network/HTTP error, which must not be cached.
+// network/HTTP error or timeout, which must not be cached. Never throws, so a
+// slow or broken geocoder cannot stall or fail a job.
 async function geocode(name, fetchImpl) {
   const url = `${GEOCODE_URL}?name=${encodeURIComponent(name)}&count=1&countryCode=${COUNTRY}`;
   try {
-    const res = await fetchImpl(url);
-    if (!res.ok) return { ok: false };
+    const res = await fetchImpl(url, { signal: AbortSignal.timeout(GEOCODE_TIMEOUT_MS) });
+    if (!res.ok) {
+      console.warn(`[intel] geocoding failed: HTTP ${res.status}`);
+      return { ok: false };
+    }
     const body = await res.json();
     return { ok: true, hit: body?.results?.[0] ?? null };
-  } catch {
+  } catch (err) {
+    console.warn(`[intel] geocoding failed: ${err?.message ?? err}`);
     return { ok: false };
   }
 }
