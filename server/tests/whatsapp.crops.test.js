@@ -88,6 +88,28 @@ describe("crops over WhatsApp", () => {
     expect(user.crops).toEqual(["maize", "beans"]);
   });
 
+  it("sign-up records optedInAt at the YES, not at the crops answer", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const { handleSignup, SIGNUP_STATES } = await import("../whatsapp/signup.js");
+    const phone = "+256700000209";
+    const before = Date.now();
+    const atYes = await handleSignup({
+      message: { fromPhoneE164: phone, text: "yes" },
+      session: { state: SIGNUP_STATES.consent, data: { name: "Grace Atim", district: "Masaka" } },
+    });
+    const stamped = new Date(atYes.nextSession.data.optedInAt).getTime();
+    expect(stamped).toBeGreaterThanOrEqual(before);
+    expect(stamped).toBeLessThanOrEqual(Date.now());
+
+    // The crops answer comes 20 minutes later; consent keeps the YES time.
+    const yesAt = new Date(Date.now() - 20 * 60 * 1000);
+    const done = await handleSignup({
+      message: { fromPhoneE164: phone, text: "maize" },
+      session: { state: SIGNUP_STATES.crops, data: { ...atYes.nextSession.data, optedInAt: yesAt.toISOString() } },
+    });
+    expect(done.user.messagingConsent.optedInAt.getTime()).toBe(yesAt.getTime());
+  });
+
   it("sign-up SKIP leaves crops empty", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
     const user = await signUp("+256700000202", "Skip");

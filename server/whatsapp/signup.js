@@ -90,7 +90,11 @@ export async function handleSignup({ message, session }) {
       }
       return {
         reply: t.signupAskCrops(),
-        nextSession: { state: SIGNUP_STATES.crops, data: { ...data, optedIn } },
+        // Consent is given now, not when the account is created after the crops answer.
+        nextSession: {
+          state: SIGNUP_STATES.crops,
+          data: { ...data, optedIn, ...(optedIn ? { optedInAt: new Date().toISOString() } : {}) },
+        },
       };
     }
 
@@ -113,6 +117,7 @@ export async function handleSignup({ message, session }) {
         name: data.name,
         district: data.district,
         optedIn: !!data.optedIn,
+        optedInAt: data.optedInAt,
         crops,
       });
       const networks = await networksForPhone(user.phoneE164);
@@ -136,9 +141,10 @@ export async function handleSignup({ message, session }) {
   }
 }
 
-async function createFarmer({ phoneE164, name, district, optedIn, crops = [] }) {
+async function createFarmer({ phoneE164, name, district, optedIn, optedInAt, crops = [] }) {
+  const at = optedInAt ? new Date(optedInAt) : new Date();
   const consent = optedIn
-    ? { optedIn: true, optedInAt: new Date(), copy: t.signupAskConsent(), channel: "whatsapp" }
+    ? { optedIn: true, optedInAt: Number.isNaN(at.getTime()) ? new Date() : at, copy: t.signupAskConsent(), channel: "whatsapp" }
     : { optedIn: false, channel: "whatsapp" };
   try {
     return await User.create({
