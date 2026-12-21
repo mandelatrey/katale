@@ -73,6 +73,7 @@ export function buildSystemPrompt(ctx) {
     senderBlock,
     "",
     `Today is ${today}.`,
+    ...triageNote(ctx.decision),
     "",
     "Rules:",
     "- Payments and transactions are limited to what this sender may see: farmers and",
@@ -96,4 +97,18 @@ export function buildSystemPrompt(ctx) {
     "Reply only with the final WhatsApp message text — no preamble and no explanation of",
     "which tools you used.",
   ].join("\n");
+}
+
+// The decision model's verdict (whatsapp/intents/decide.js), as a hint only.
+function triageNote(decision) {
+  if (!decision) return [];
+  const what = decision.intent === "unknown" ? "no single listed request" : decision.intent;
+  const more =
+    decision.needsAgent >= 0.5
+      ? ", and it needs more than one lookup (comparison, history, several parts or a follow-up)"
+      : "";
+  return [
+    "",
+    `Triage note (a quick classifier, may be wrong): this looks like ${what}${more}. Check with tools; never answer from this note alone.`,
+  ];
 }

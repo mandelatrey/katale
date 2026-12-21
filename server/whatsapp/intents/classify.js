@@ -45,7 +45,9 @@ export function classifyIntent(text) {
   };
 }
 
-const JEV_INTENT_CRITERIA = {
+// What each classifiable intent means; the decision model chooses among
+// these (see decide.js).
+export const INTENT_CRITERIA = {
   price_check: "Checking current commodity prices, optionally for a named market.",
   nearby_markets: "Finding markets close to the user or where to buy or sell produce.",
   list_pending_payments: "Viewing pending or unpaid payments.",
@@ -55,56 +57,3 @@ const JEV_INTENT_CRITERIA = {
   cancel_transaction: "Cancelling an identified transaction.",
   none: "None of these, unclear, casual conversation, or insufficient information.",
 };
-
-/**
- * Jev System One adapter. It asks atomic typed questions in one request; it
- * never asks Jev to extract IDs, commodities, coordinates, or execute work.
- */
-export async function classifyWithJev(text, sessionState) {
-  const apiKey = process.env.TYPESAFE_API_KEY;
-  if (!apiKey) return null;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2500);
-  try {
-    const response = await fetch("https://api.typesafe.ai/v1/systemone", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      signal: controller.signal,
-      body: JSON.stringify({
-        state: { message: text, session_state: sessionState ?? "idle" },
-        model: process.env.JEV_MODEL || "jev-latest",
-        questions: {
-          intent: {
-            type: "choice",
-            instructions: "What is the user trying to do in `message`? Choose none when the request is not covered or is unclear.",
-            criteria: JEV_INTENT_CRITERIA,
-          },
-          asks_for_location: {
-            type: "noul",
-            instructions: "Does `message` ask to find a market near the user or require the user's location?",
-          },
-          requests_write: {
-            type: "noul",
-            instructions: "Does `message` request creation, cancellation, or another change to a record?",
-          },
-        },
-      }),
-    });
-    if (!response.ok) throw new Error(`Jev HTTP ${response.status}`);
-    const body = await response.json();
-    const answer = body?.answers?.intent;
-    if (!answer?.choice || typeof answer.confidence !== "number") throw new Error("Jev returned an invalid intent answer");
-    return {
-      intent: answer.choice === "none" ? "unknown" : answer.choice,
-      confidence: answer.confidence,
-      alternatives: Object.entries(answer.probabilities ?? {}).filter(([intent]) => intent !== answer.choice).map(([intent, confidence]) => ({ intent, confidence })),
-      source: "jev",
-      signals: { asksForLocation: body.answers?.asks_for_location?.noul, requestsWrite: body.answers?.requests_write?.noul },
-    };
-  } catch (err) {
-    console.warn(`[whatsapp] Jev classification failed; using rules: ${err.message}`);
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}

@@ -18,11 +18,13 @@ const IDLE = { state: "idle", data: {} };
  *   message: { fromPhoneE164: string, text: string, mediaUrls?: string[] },
  *   user: import("mongoose").Document | null,
  *   session: { state: string, data: any } | null,
- *   actor: { userId: string | null, source: "whatsapp" }
+ *   actor: { userId: string | null, source: "whatsapp" },
+ *   intent?: { kind: string, args?: any }
  * }} ctx
  */
 export async function route(ctx) {
-  // `ctx.intent` lets a caller that already recognised the message skip classification.
+  // ctx.intent: already decided upstream (decision model + simpleIntent, or a
+  // recognised price report).
   let intent = ctx.intent ?? (await parseIntentAsync(ctx.message.text, ctx.session));
   if (intent.kind === "report_price" && !(await canReportPrice(ctx.user, intent.args))) {
     intent = fallbackIntent(ctx.message.text);

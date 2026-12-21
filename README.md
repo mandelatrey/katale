@@ -100,10 +100,15 @@ META_GRAPH_VERSION=    # optional; current Graph API version
 
 # WhatsApp AI agent
 OPENROUTER_API_KEY=
-OPENROUTER_MODEL=            # optional; default deepseek/deepseek-chat
+OPENROUTER_MODEL=            # optional; default deepseek/deepseek-v4.1-flash
 OPENROUTER_FALLBACK_MODELS=  # optional; comma-separated
 WHATSAPP_AI_DAILY_LIMIT=     # optional; AI answers per user per day, default 20, 0 = no cap (admins never capped)
 WHATSAPP_SELF_SIGNUP=        # optional; 0 turns off sign-up on WhatsApp
+WHATSAPP_VOICE=              # optional; 0 turns off voice notes (they get a "please type" reply)
+WHATSAPP_TRANSCRIBE_MODEL=   # optional; OpenRouter speech-to-text model, default openai/gpt-4o-mini-transcribe
+WHATSAPP_TRANSCRIBE_LANGUAGE= # optional; ISO-639-1 hint such as en; auto-detected if unset
+WHATSAPP_VOICE_DAILY_LIMIT=  # optional; voice notes transcribed per user per day, default 30, 0 = no cap (admins never capped)
+WHATSAPP_VOICE_MAX_BYTES=    # optional; largest voice note transcribed, default 2097152 (about 15 minutes)
 
 # Phone-code login (Twilio Verify; paused, see server/routes/auth.js)
 TWILIO_ACCOUNT_SID=

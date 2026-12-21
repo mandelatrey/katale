@@ -3,7 +3,6 @@
 import express from "express";
 import { waitUntil } from "@vercel/functions";
 import User from "../models/User.js";
-import Commodity from "../models/Commodity.js";
 import { classifyIntent } from "./intents/classify.js";
 import { parseReport } from "../intel/reports.js";
 import { parseCrops, isBareCropList } from "../intel/crops.js";
@@ -17,9 +16,14 @@ import { describeWebhookBody, maskPhone } from "./log.js";
 import { runAgent } from "../ai/index.js";
 import { handleSignup, selfSignupEnabled } from "./signup.js";
 import { acceptInvite, isInviteAnswer } from "../intel/invites.js";
-import { aiDailyLimit, claimAiMessage } from "./quota.js";
+import { aiDailyLimit, claimAiMessage, claimVoiceNote, voiceDailyLimit } from "./quota.js";
+import { transcribeAudio, voiceStatus, voiceMaxBytes } from "./transcribe.js";
 import * as t from "./templates.js";
 import { ensureDb, dbStatus, describeDbError } from "../lib/db.js";
+import { decideMessage, decisionEnabled, decisionModel } from "./intents/decide.js";
+import { simpleIntent } from "./intents/parse.js";
+import { recordTurn, recentHistory, lastReply } from "./conversation.js";
+import Commodity from "../models/Commodity.js";
 
 const FALLBACK_REPLY =
   "Sorry, something went wrong on our end. Please try again in a moment.";
@@ -74,7 +78,7 @@ export function aiStatus() {
     enabled: true,
     dailyLimit: aiDailyLimit() || null,
     selfSignup: selfSignupEnabled(),
-    model: process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat",
+    model: process.env.OPENROUTER_MODEL || "deepseek/deepseek-v4.1-flash",
     fallbackModels: (process.env.OPENROUTER_FALLBACK_MODELS || "")
       .split(",")
       .map((m) => m.trim())
@@ -87,7 +91,15 @@ const router = express.Router();
 router.get("/health", async (_req, res) => {
   // Configuration and connectivity only — never key values or the DB URI.
   const db = await dbStatus();
-  res.json({ status: db.error ? "degraded" : "ok", webhook: "whatsapp", implemented: true, db, ai: aiStatus() });
+  res.json({
+    status: db.error ? "degraded" : "ok",
+    webhook: "whatsapp",
+    implemented: true,
+    db,
+    ai: aiStatus(),
+    voice: { ...voiceStatus(), dailyLimit: voiceDailyLimit() || null },
+    decision: { enabled: decisionEnabled(), model: decisionModel() },
+  });
 });
 
 router.get("/webhook", (req, res) => {
@@ -128,7 +140,7 @@ router.post("/webhook", async (req, res) => {
 
   console.log(
     `[whatsapp] inbound ${message.messageId} from ${maskPhone(message.fromPhoneE164)}` +
-      ` (${message.text?.length ?? 0} chars${message.location ? ", location" : ""})`,
+      ` (${message.text?.length ?? 0} chars${message.location ? ", location" : ""}${message.audio ? ", audio" : ""})`,
   );
 
   if (dryRunAllowed(req)) {
@@ -185,6 +197,10 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
 
   let reply = FALLBACK_REPLY;
   let nextSession;
+  // Set only for registered, unblocked senders: their turns go in the log.
+  let logTurn = null;
+  // What a voice note said, when it was understood: shown above the reply.
+  let heard = null;
 
   try {
     const user = await User.findOne({ phoneE164: message.fromPhoneE164 });
@@ -205,6 +221,7 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
       reply = invited.reply;
       // Drop any half-finished self sign-up; the invite settled it.
       if (!user) nextSession = { state: "idle", data: {} };
+      if (user) logTurn = { userId: user._id, handledBy: "system" };
     } else if (!user && selfSignupEnabled()) {
       // Unknown number: the sign-up questions. No AI, no account data.
       const session = await getSessionStore().load(message.fromPhoneE164);
@@ -219,7 +236,19 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
     } else {
       const session = await getSessionStore().load(message.fromPhoneE164);
       const actor = { userId: user._id.toString(), role: user.role, source: "whatsapp" };
-      ({ reply, nextSession } = await buildReply({ message, user, session, actor }));
+      const voice = message.audio ? await hearVoiceNote(provider, message, user) : null;
+      if (voice?.reply) {
+        // Not understood, too long, over the limit or voice off: ask for text.
+        reply = voice.reply;
+        logTurn = { userId: user._id, handledBy: "system", userText: VOICE_LOG_PREFIX.trim() };
+      } else {
+        // Understood: the transcript goes through exactly what typed text does.
+        const heardMessage = voice ? { ...message, text: voice.transcript } : message;
+        let handledBy;
+        ({ reply, nextSession, handledBy } = await buildReply({ message: heardMessage, user, session, actor }));
+        logTurn = { userId: user._id, handledBy, ...(voice ? { userText: VOICE_LOG_PREFIX + voice.transcript } : {}) };
+        heard = voice?.transcript ?? null;
+      }
     }
   } catch (err) {
     console.error(`[whatsapp] handler error for ${message.messageId}: ${err?.message}`, err);
@@ -234,22 +263,101 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
   }
 
   try {
-    await send({ to: message.fromPhoneE164, text: reply });
+    await send({ to: message.fromPhoneE164, text: heard ? `${t.voiceHeard({ transcript: heard })}\n\n${reply}` : reply });
     console.log(
       `[whatsapp] replied to ${maskPhone(message.fromPhoneE164)} for ${message.messageId}` +
         (reply === FALLBACK_REPLY ? " (fallback reply — see handler error above)" : ""),
     );
   } catch (err) {
     console.error("[whatsapp] sendOutbound failed:", err);
+    return;
   }
+
+  // After the reply is sent, so the log can never delay or block it.
+  if (logTurn) {
+    try {
+      await recordTurn({
+        phoneE164: message.fromPhoneE164,
+        userId: logTurn.userId,
+        // Voice notes, images and documents arrive without text.
+        userText: logTurn.userText ?? (message.text?.trim() ? message.text : MEDIA_PLACEHOLDER),
+        replyText: reply,
+        handledBy: logTurn.handledBy ?? "router",
+      });
+    } catch (err) {
+      console.error(`[whatsapp] conversation log write failed for ${message.messageId}: ${err.message}`);
+    }
+  }
+}
+
+const MEDIA_PLACEHOLDER = "(media message)";
+// Marks a transcribed voice note in the conversation log, so the agent's
+// history shows it was spoken (and may hold transcription slips).
+const VOICE_LOG_PREFIX = "[voice note] ";
+
+/**
+ * Download and transcribe a voice note from a registered sender.
+ * @returns {Promise<{ transcript: string } | { reply: string }>} the words, or
+ *   the reply to send instead when there are none
+ */
+async function hearVoiceNote(provider, message, user) {
+  const phone = maskPhone(message.fromPhoneE164);
+  const status = voiceStatus();
+  if (!status.enabled) {
+    console.log(`[whatsapp] voice note from ${phone} not transcribed: ${status.reason}`);
+    return { reply: t.voiceUnavailable() };
+  }
+  const quota = await claimVoiceNote(user);
+  if (!quota.allowed) {
+    console.log(`[whatsapp] ${phone} is over the daily voice note limit (${quota.used}/${quota.limit})`);
+    return { reply: t.voiceUnavailable({ reason: "limit" }) };
+  }
+
+  let audio;
+  try {
+    audio = await provider.downloadMedia(message.audio.mediaId, { maxBytes: voiceMaxBytes() });
+  } catch (err) {
+    if (err.tooLarge) {
+      console.log(`[whatsapp] voice note ${message.messageId} not transcribed: ${err.message}`);
+      return { reply: t.voiceUnavailable({ reason: "too_long" }) };
+    }
+    console.error(`[whatsapp] voice note download failed for ${message.messageId}: ${err.message}`);
+    return { reply: t.voiceNotUnderstood() };
+  }
+
+  try {
+    const started = Date.now();
+    const { text, cost } = await transcribeAudio({
+      bytes: audio.bytes,
+      mimeType: audio.mimeType || message.audio.mimeType,
+    });
+    console.log(
+      `[whatsapp] transcribed voice note ${message.messageId} (${audio.bytes.length} bytes, ` +
+        `${text.length} chars, ${Date.now() - started} ms${cost != null ? `, $${cost}` : ""})`,
+    );
+    // Transcripts end in "." or "?", which typed commands don't: "Stock."
+    // must reach the keyword router as "Stock".
+    const transcript = text.replace(/[\s.!?…]+$/u, "");
+    return transcript ? { transcript } : { reply: t.voiceNotUnderstood() };
+  } catch (err) {
+    console.error(`[whatsapp] transcription failed for ${message.messageId}: ${err.message}`);
+    return { reply: t.voiceNotUnderstood() };
+  }
+}
+
+function historyTurns() {
+  const n = Number(process.env.WHATSAPP_AI_HISTORY_TURNS);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 6;
 }
 
 const CROPS_NUDGE = "\n\nTell me what you grow (e.g. *maize, beans*) and I'll send price alerts for it.";
 
 /**
- * Crops: a farmer we have already asked who answers with just a crop list gets
- * it saved (no AI); a farmer with no crops who asks a price question is asked
- * once what they grow.
+ * Registered sender, before the usual answer. Crops: a farmer we have already
+ * asked who answers with just a crop list gets it saved (no AI); a farmer with
+ * no crops who asks a price question is asked once what they grow. A price
+ * report from a coordinator or the team goes to the router, never the AI.
+ * @returns {Promise<{ reply: string, nextSession?: object, handledBy: "router" | "agent" | "system" }>}
  */
 async function buildReply(ctx) {
   const { user } = ctx;
@@ -263,23 +371,16 @@ async function buildReply(ctx) {
       const crops = parseCrops(text, commodities);
       await User.updateOne({ _id: user._id }, { $set: { crops } });
       const labels = crops.map((key) => commodities.find((c) => c.key === key)?.label ?? labelFor({ item: key }));
-      return { reply: t.cropsSaved({ crops: labels }), nextSession: undefined };
+      return { reply: t.cropsSaved({ crops: labels }), nextSession: undefined, handledBy: "system" };
     }
   }
 
-  // A price report ("DAP 50kg 165000 Luwero") from a coordinator or the team is
-  // handled by the router, never the AI.
-  // The AI's chat session is left as it was.
-  // Anyone else, or an item we don't know ("sold 50kg 20000 in Kampala"), is an
-  // ordinary message and carries on to the AI.
+  // "DAP 50kg 165000 Luwero" from a coordinator or the team. Anyone else, or an
+  // item we don't know ("sold 50kg 20000 in Kampala"), carries on as usual.
   const report = parseReport(text);
   if (report && (await canReportPrice(user, report))) {
-    const result = await route({
-      ...ctx,
-      session: null,
-      intent: { kind: "report_price", args: report },
-    });
-    return { reply: formatReply(result), nextSession: undefined };
+    const result = await route({ ...ctx, session: null, intent: { kind: "report_price", args: report } });
+    return { reply: formatReply(result), nextSession: undefined, handledBy: "router" };
   }
 
   const result = await buildAnswer(ctx);
@@ -291,13 +392,34 @@ async function buildReply(ctx) {
   return result;
 }
 
-/** Registered sender: the tool-using agent, with the keyword router as fallback. */
+/**
+ * Registered sender. Fixed commands first; then the decision model decides:
+ * simple requests get the keyword router's fixed reply, off-topic messages a
+ * fixed notice, everything else the AI agent with the verdict and history.
+ * @returns {Promise<{ reply: string, nextSession?: object, handledBy: "router" | "agent" | "system" }>}
+ */
 async function buildAnswer(ctx) {
   const text = ctx.message.text?.trim() ?? "";
   if (COMPLIANCE_COMMAND.test(text)) return routerReply({ ...ctx, session: null });
   if (MENU_COMMAND.test(text)) {
     const { reply } = await routerReply({ ...ctx, session: null });
-    return { reply, nextSession: undefined };
+    return { reply, nextSession: undefined, handledBy: "router" };
+  }
+  // Mid-way through a router question ("Which commodity?"): the router
+  // reads the answer.
+  if (ctx.session?.state?.startsWith("awaiting_")) return routerReply(ctx);
+
+  const phone = ctx.message.fromPhoneE164;
+  const logKey = { phoneE164: phone, userId: ctx.user._id };
+  // Nothing to judge in a voice note or image: it goes on as before.
+  const decision =
+    text && decisionEnabled() ? await decideMessage(text, await lastReply(logKey).catch(() => null)) : null;
+  if (decision) {
+    if (decision.intent === "unknown" && decision.onTopic < 0.5) {
+      return { reply: t.offTopic(), nextSession: { state: "idle", data: {} }, handledBy: "system" };
+    }
+    const intent = await confirmSimple(simpleIntent(decision, text));
+    if (intent) return routerReply({ ...ctx, intent });
   }
 
   const ai = aiStatus();
@@ -309,17 +431,45 @@ async function buildAnswer(ctx) {
   const quota = await claimAiMessage(ctx.user);
   if (!quota.allowed) {
     console.log(
-      `[whatsapp] ${maskPhone(ctx.message.fromPhoneE164)} is over the daily AI limit (${quota.used}/${quota.limit}); keyword router only`,
+      `[whatsapp] ${maskPhone(phone)} is over the daily AI limit (${quota.used}/${quota.limit}); keyword router only`,
     );
     return overLimitReply(ctx, quota.limit);
   }
 
   try {
-    return await runAgent(ctx);
+    const history = await recentHistory(logKey, historyTurns()).catch((err) => {
+      console.error(`[whatsapp] conversation log read failed: ${err.message}`);
+      return [];
+    });
+    const result = await runAgent({ ...ctx, history, ...(decision ? { decision } : {}) });
+    return { ...result, handledBy: "agent" };
   } catch (err) {
     console.error(`[whatsapp] AI agent failed, falling back to keyword router: ${err.message}`);
-    // The agent's session only holds chat history; start the router fresh.
+    // Start the router fresh; the conversation itself is in the log.
     return routerReply({ ...ctx, session: null }, { aiFailed: true });
+  }
+}
+
+/**
+ * The keyword parser captures the rest of a sentence as the crop ("maize
+ * prices are too low these days" → "are too low these days"), so a price
+ * check only takes the simple path for a crop the app knows, by key or label.
+ * The crop is passed on as its key, which is what prices are stored under.
+ */
+async function confirmSimple(intent) {
+  if (intent?.kind !== "price_check") return intent;
+  const name = intent.args.commodity.trim().toLowerCase();
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  try {
+    const known = await Commodity.findOne({
+      $or: [{ key: name.replace(/\s+/g, "_") }, { label: new RegExp(`^${escaped}$`, "i") }],
+    })
+      .select({ key: 1 })
+      .lean();
+    return known ? { ...intent, args: { ...intent.args, commodity: known.key } } : null;
+  } catch (err) {
+    console.error(`[whatsapp] commodity check failed, using the agent: ${err.message}`);
+    return null;
   }
 }
 
@@ -328,7 +478,7 @@ async function buildAnswer(ctx) {
 async function overLimitReply(ctx, limit) {
   const result = await route(ctx);
   const reply = result.kind === "unknown" ? t.aiLimitReached({ limit }) : formatReply(result);
-  return { reply, nextSession: result.nextSession };
+  return { reply, nextSession: result.nextSession, handledBy: "router" };
 }
 
 async function routerReply(ctx, { aiFailed = false } = {}) {
@@ -337,7 +487,7 @@ async function routerReply(ctx, { aiFailed = false } = {}) {
   // "didn't catch that" would blame them for our failure.
   const result =
     aiFailed && actionResult.kind === "unknown" ? { ...actionResult, kind: "ai_unavailable" } : actionResult;
-  return { reply: formatReply(result), nextSession: actionResult.nextSession };
+  return { reply: formatReply(result), nextSession: actionResult.nextSession, handledBy: "router" };
 }
 
 export default router;

@@ -81,8 +81,20 @@ export const metaProvider = {
         };
       }
 
+      // Voice notes (voice: true) and attached audio files. The audio is
+      // downloaded and transcribed later, after Meta has its 200, so a slow
+      // download can't make Meta retry the delivery. "[audio]" stays the
+      // text for anyone the audio isn't transcribed for (e.g. sign-up).
+      case "audio": {
+        const a = message.audio ?? {};
+        return {
+          ...base,
+          text: "[audio]",
+          ...(a.id ? { audio: { mediaId: a.id, mimeType: a.mime_type, voice: Boolean(a.voice) } } : {}),
+        };
+      }
+
       case "image":
-      case "audio":
       case "document":
       case "video": {
         const mediaId = message[message.type]?.id;
@@ -177,11 +189,39 @@ export const metaProvider = {
       throw Object.assign(new Error(`Meta API error: ${response.status}`), { status: response.status });
     }
   },
+  downloadMedia: (mediaId, opts) => downloadMedia(mediaId, opts),
 };
 
 /** Thrown before any request is made, so the message definitely was not sent. */
 function invalidParams(message) {
   return Object.assign(new Error(message), { code: "invalid_params" });
+}
+
+/**
+ * Download a media file Meta holds for us (a voice note, say).
+ * Refuses files over maxBytes, by the size Meta reports and by what arrives.
+ * @returns {Promise<{ bytes: Buffer, mimeType: string }>}
+ */
+export async function downloadMedia(mediaId, { maxBytes } = {}) {
+  const accessToken = process.env.META_ACCESS_TOKEN;
+  if (!accessToken) throw new Error("META_ACCESS_TOKEN is not set");
+  const auth = { Authorization: `Bearer ${accessToken}` };
+
+  const metaRes = await fetch(`${GRAPH_API_BASE}/${mediaId}`, { headers: auth });
+  if (!metaRes.ok) throw new Error(`media lookup HTTP ${metaRes.status}`);
+  const info = await metaRes.json();
+  if (!info?.url) throw new Error("media lookup returned no url");
+  if (maxBytes && Number(info.file_size) > maxBytes) {
+    throw Object.assign(new Error(`media is ${info.file_size} bytes, over ${maxBytes}`), { tooLarge: true });
+  }
+
+  const fileRes = await fetch(info.url, { headers: auth });
+  if (!fileRes.ok) throw new Error(`media download HTTP ${fileRes.status}`);
+  const bytes = Buffer.from(await fileRes.arrayBuffer());
+  if (maxBytes && bytes.length > maxBytes) {
+    throw Object.assign(new Error(`media is ${bytes.length} bytes, over ${maxBytes}`), { tooLarge: true });
+  }
+  return { bytes, mimeType: info.mime_type || fileRes.headers.get("content-type") || "" };
 }
 
 /** Media URLs from Meta need the bearer token to download. */

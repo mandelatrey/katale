@@ -1,5 +1,6 @@
 import { parseReport } from "../../intel/reports.js";
-import { classifyIntent, classifyWithJev } from "./classify.js";
+import { classifyIntent } from "./classify.js";
+import { INTENT_REGISTRY } from "./registry.js";
 
 /** Parse one complete WhatsApp message. Compliance and session commands win. */
 export function parseIntent(text, session) {
@@ -22,14 +23,29 @@ export function parseIntent(text, session) {
   return { kind: classified.intent, args: extractArgs(classified.intent, raw) };
 }
 
-/** Async production path: Jev when configured, deterministic rules otherwise. */
+/**
+ * Async entry used by the router. The decision model now runs before the
+ * router (see whatsapp/index.js), so this is the keyword rules only.
+ */
 export async function parseIntentAsync(text, session) {
-  const raw = (text ?? "").trim();
-  // Preserve all session and compliance precedence from the synchronous path.
-  if (!raw || session?.state || exactCommand(raw)) return parseIntent(raw, session);
-  const classified = (await classifyWithJev(raw, session?.state)) ?? classifyIntent(raw);
-  if (classified.intent === "unknown") return { kind: "unknown" };
-  return { kind: classified.intent, args: extractArgs(classified.intent, raw) };
+  return parseIntent(text, session);
+}
+
+/**
+ * A decision-model verdict → the intent the keyword router should answer, or
+ * null when the AI agent should. Only for confident, single requests the
+ * router implements, and only when the parser finds every required argument
+ * in the text itself (so "and beans?" goes to the agent, which has history).
+ * @param {{ intent: string, confidence: number, needsAgent: number }} decision
+ * @param {string} text
+ */
+export function simpleIntent(decision, text) {
+  const entry = INTENT_REGISTRY[decision?.intent];
+  if (!entry?.routerHandles) return null;
+  if (decision.confidence < entry.minConfidence || decision.needsAgent >= 0.5) return null;
+  const args = extractArgs(decision.intent, (text ?? "").trim());
+  if ((entry.required ?? []).some((key) => args?.[key] == null)) return null;
+  return { kind: decision.intent, args };
 }
 
 function exactCommand(text) {
