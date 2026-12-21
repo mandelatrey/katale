@@ -251,6 +251,9 @@ download alone can exceed it.
    templates are approved.
 2. **Set the environment variables** above (at least `CRON_SECRET`).
 3. **Seed the input list** once: `npm --prefix server run seed:inputs`.
+   Against a `mongodb+srv://` (Atlas) URI the seed guard refuses to run, so
+   use `FORCE_SEED=1 npm --prefix server run seed:inputs`. This script only
+   upserts the `Input` list and deletes nothing.
 4. **Deploy.** `vercel.json` registers the three crons.
 5. **Run each job once by hand** (below) and check the network card's footer
    ("Weather updated … · Prices updated …").
