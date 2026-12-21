@@ -11,7 +11,8 @@ import { claimInboundMessage } from "./idempotency.js";
 import { describeWebhookBody, maskPhone } from "./log.js";
 import { runAgent } from "../ai/index.js";
 import { handleSignup, selfSignupEnabled } from "./signup.js";
-import { aiDailyLimit, claimAiMessage } from "./quota.js";
+import { aiDailyLimit, claimAiMessage, claimVoiceNote, voiceDailyLimit } from "./quota.js";
+import { transcribeAudio, voiceStatus, voiceMaxBytes } from "./transcribe.js";
 import * as t from "./templates.js";
 import { ensureDb, dbStatus, describeDbError } from "../lib/db.js";
 import { decideMessage, decisionEnabled, decisionModel } from "./intents/decide.js";
@@ -91,6 +92,7 @@ router.get("/health", async (_req, res) => {
     implemented: true,
     db,
     ai: aiStatus(),
+    voice: { ...voiceStatus(), dailyLimit: voiceDailyLimit() || null },
     decision: { enabled: decisionEnabled(), model: decisionModel() },
   });
 });
@@ -133,7 +135,7 @@ router.post("/webhook", async (req, res) => {
 
   console.log(
     `[whatsapp] inbound ${message.messageId} from ${maskPhone(message.fromPhoneE164)}` +
-      ` (${message.text?.length ?? 0} chars${message.location ? ", location" : ""})`,
+      ` (${message.text?.length ?? 0} chars${message.location ? ", location" : ""}${message.audio ? ", audio" : ""})`,
   );
 
   if (dryRunAllowed(req)) {
@@ -192,6 +194,8 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
   let nextSession;
   // Set only for registered, unblocked senders: their turns go in the log.
   let logTurn = null;
+  // What a voice note said, when it was understood: shown above the reply.
+  let heard = null;
 
   try {
     const user = await User.findOne({ phoneE164: message.fromPhoneE164 });
@@ -209,9 +213,19 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
     } else {
       const session = await getSessionStore().load(message.fromPhoneE164);
       const actor = { userId: user._id.toString(), role: user.role, source: "whatsapp" };
-      let handledBy;
-      ({ reply, nextSession, handledBy } = await buildReply({ message, user, session, actor }));
-      logTurn = { userId: user._id, handledBy };
+      const voice = message.audio ? await hearVoiceNote(provider, message, user) : null;
+      if (voice?.reply) {
+        // Not understood, too long, over the limit or voice off: ask for text.
+        reply = voice.reply;
+        logTurn = { userId: user._id, handledBy: "system", userText: VOICE_LOG_PREFIX.trim() };
+      } else {
+        // Understood: the transcript goes through exactly what typed text does.
+        const heardMessage = voice ? { ...message, text: voice.transcript } : message;
+        let handledBy;
+        ({ reply, nextSession, handledBy } = await buildReply({ message: heardMessage, user, session, actor }));
+        logTurn = { userId: user._id, handledBy, ...(voice ? { userText: VOICE_LOG_PREFIX + voice.transcript } : {}) };
+        heard = voice?.transcript ?? null;
+      }
     }
   } catch (err) {
     console.error(`[whatsapp] handler error for ${message.messageId}: ${err?.message}`, err);
@@ -226,7 +240,7 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
   }
 
   try {
-    await send({ to: message.fromPhoneE164, text: reply });
+    await send({ to: message.fromPhoneE164, text: heard ? `${t.voiceHeard({ transcript: heard })}\n\n${reply}` : reply });
     console.log(
       `[whatsapp] replied to ${maskPhone(message.fromPhoneE164)} for ${message.messageId}` +
         (reply === FALLBACK_REPLY ? " (fallback reply — see handler error above)" : ""),
@@ -243,7 +257,7 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
         phoneE164: message.fromPhoneE164,
         userId: logTurn.userId,
         // Voice notes, images and documents arrive without text.
-        userText: message.text?.trim() ? message.text : MEDIA_PLACEHOLDER,
+        userText: logTurn.userText ?? (message.text?.trim() ? message.text : MEDIA_PLACEHOLDER),
         replyText: reply,
         handledBy: logTurn.handledBy ?? "router",
       });
@@ -254,6 +268,59 @@ async function processInboundMessage(provider, message, send = (m) => provider.s
 }
 
 const MEDIA_PLACEHOLDER = "(media message)";
+// Marks a transcribed voice note in the conversation log, so the agent's
+// history shows it was spoken (and may hold transcription slips).
+const VOICE_LOG_PREFIX = "[voice note] ";
+
+/**
+ * Download and transcribe a voice note from a registered sender.
+ * @returns {Promise<{ transcript: string } | { reply: string }>} the words, or
+ *   the reply to send instead when there are none
+ */
+async function hearVoiceNote(provider, message, user) {
+  const phone = maskPhone(message.fromPhoneE164);
+  const status = voiceStatus();
+  if (!status.enabled) {
+    console.log(`[whatsapp] voice note from ${phone} not transcribed: ${status.reason}`);
+    return { reply: t.voiceUnavailable() };
+  }
+  const quota = await claimVoiceNote(user);
+  if (!quota.allowed) {
+    console.log(`[whatsapp] ${phone} is over the daily voice note limit (${quota.used}/${quota.limit})`);
+    return { reply: t.voiceUnavailable({ reason: "limit" }) };
+  }
+
+  let audio;
+  try {
+    audio = await provider.downloadMedia(message.audio.mediaId, { maxBytes: voiceMaxBytes() });
+  } catch (err) {
+    if (err.tooLarge) {
+      console.log(`[whatsapp] voice note ${message.messageId} not transcribed: ${err.message}`);
+      return { reply: t.voiceUnavailable({ reason: "too_long" }) };
+    }
+    console.error(`[whatsapp] voice note download failed for ${message.messageId}: ${err.message}`);
+    return { reply: t.voiceNotUnderstood() };
+  }
+
+  try {
+    const started = Date.now();
+    const { text, cost } = await transcribeAudio({
+      bytes: audio.bytes,
+      mimeType: audio.mimeType || message.audio.mimeType,
+    });
+    console.log(
+      `[whatsapp] transcribed voice note ${message.messageId} (${audio.bytes.length} bytes, ` +
+        `${text.length} chars, ${Date.now() - started} ms${cost != null ? `, $${cost}` : ""})`,
+    );
+    // Transcripts end in "." or "?", which typed commands don't: "Stock."
+    // must reach the keyword router as "Stock".
+    const transcript = text.replace(/[\s.!?…]+$/u, "");
+    return transcript ? { transcript } : { reply: t.voiceNotUnderstood() };
+  } catch (err) {
+    console.error(`[whatsapp] transcription failed for ${message.messageId}: ${err.message}`);
+    return { reply: t.voiceNotUnderstood() };
+  }
+}
 
 function historyTurns() {
   const n = Number(process.env.WHATSAPP_AI_HISTORY_TURNS);

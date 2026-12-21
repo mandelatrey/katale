@@ -14,6 +14,50 @@ describe("metaProvider", () => {
     expect(await metaProvider.parseInbound({ body: { From: "whatsapp:+256700000001", Body: "hi" } })).toBeNull();
   });
 
+  it("parseInbound passes a voice note on for transcription, without downloading it", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const body = {
+      object: "whatsapp_business_account",
+      entry: [{ changes: [{ value: {
+        contacts: [{ profile: { name: "Amina" } }],
+        messages: [{
+          from: "256700000001",
+          id: "wamid.voice",
+          type: "audio",
+          audio: { id: "media.123", mime_type: "audio/ogg; codecs=opus", voice: true },
+        }],
+      } }] }],
+    };
+    expect(await metaProvider.parseInbound({ body })).toEqual({
+      fromPhoneE164: "+256700000001",
+      messageId: "wamid.voice",
+      profileName: "Amina",
+      text: "[audio]",
+      audio: { mediaId: "media.123", mimeType: "audio/ogg; codecs=opus", voice: true },
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it("downloadMedia fetches the file with the token, and refuses files over the cap", async () => {
+    vi.stubEnv("META_ACCESS_TOKEN", "meta-token");
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url).includes("graph.facebook.com")
+        ? new Response(JSON.stringify({ url: "https://lookaside.example/file", mime_type: "audio/ogg", file_size: 4 }))
+        : new Response(Buffer.from("OggS")),
+    );
+
+    const media = await metaProvider.downloadMedia("media.123", { maxBytes: 100 });
+    expect(media).toEqual({ bytes: Buffer.from("OggS"), mimeType: "audio/ogg" });
+    expect(fetchSpy.mock.calls[0][0]).toMatch(/graph\.facebook\.com\/v[\d.]+\/media\.123$/);
+    expect(fetchSpy.mock.calls[1][0]).toBe("https://lookaside.example/file");
+    expect(fetchSpy.mock.calls[1][1].headers.Authorization).toBe("Bearer meta-token");
+
+    await expect(metaProvider.downloadMedia("media.123", { maxBytes: 3 })).rejects.toMatchObject({ tooLarge: true });
+    fetchSpy.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
   it("sendOutbound throws when credentials are missing", async () => {
     await expect(metaProvider.sendOutbound({ to: "+256700000001", text: "hi" }))
       .rejects.toThrow(/not configured/);

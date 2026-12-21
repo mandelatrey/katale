@@ -101,6 +101,29 @@ export function aiLimitReached({ limit }) {
   ].join("\n");
 }
 
+/** A voice note we couldn't turn into words (silence, noise, or the service failed). */
+export function voiceNotUnderstood() {
+  return `Sorry, I couldn't make out that voice note. Please try again, or type your question.`;
+}
+
+/** Voice notes are off, too long, or over today's limit: ask for text. */
+export function voiceUnavailable({ reason } = {}) {
+  const why =
+    reason === "too_long"
+      ? `That voice note is too long for me.`
+      : reason === "limit"
+        ? `You've sent the most voice notes I can listen to today.`
+        : `I can't listen to voice notes right now.`;
+  return `${why} Please type your question instead, or reply *HELP* to see what I can do.`;
+}
+
+/** First line of a reply to a voice note: what we heard, so a mishearing is obvious. */
+export function voiceHeard({ transcript }) {
+  const max = 200;
+  const text = transcript.length > max ? `${transcript.slice(0, max - 1).trimEnd()}…` : transcript;
+  return `🎤 _"${text.replace(/[_*~`]/g, "")}"_`;
+}
+
 /** Menu for "Hi" / "HELP": the AI answers free questions, so lead with examples. */
 export function keywordHelp({ first_name } = {}) {
   return [
