@@ -119,6 +119,25 @@ describe("priceFor", () => {
     expect(await priceFor({ item: "beans", place, topic: "crop_price", now: NOW })).toBeNull();
   });
 
+  it("unconfirmed reports never feed changePct or avg8w", async (ctx) => {
+    if (!hasMongo()) return ctx.skip();
+    const base = { topic: "input_price", item: "dap", place: "district:Luwero", district: "Luwero", origin: "reported" };
+    const payload = (price) => ({ price, unit: "50 kg bag", currency: "UGX", priceType: "retail" });
+    // Coordinator A mistypes 16500 and it is never confirmed; B's 165000 is confirmed.
+    await rec({ ...base, payload: payload(16500), corroborated: false, observedAt: new Date(NOW.getTime() - 3 * DAY) });
+    await rec({ ...base, payload: payload(165000), corroborated: true });
+    let r = await priceFor({ item: "dap", place: { ...place, district: "Luwero" }, topic: "input_price", now: NOW });
+    expect(r).toMatchObject({ price: 165000, corroborated: true });
+    expect(r.changePct).toBeNull();
+    expect(r.avg8w).toBe(165000);
+
+    // A confirmed earlier report counts.
+    await rec({ ...base, payload: payload(150000), corroborated: true, observedAt: new Date(NOW.getTime() - 5 * DAY) });
+    r = await priceFor({ item: "dap", place: { ...place, district: "Luwero" }, topic: "input_price", now: NOW });
+    expect(r.changePct).toBeCloseTo(10);
+    expect(r.avg8w).toBe(157500);
+  });
+
   it("input prices: country record first, else district report", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
     const base = { topic: "input_price", item: "dap", payload: { price: 150000, unit: "50 kg bag", currency: "UGX", priceType: "retail" } };

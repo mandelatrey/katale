@@ -75,6 +75,8 @@ async function findInputRecord({ item, place }) {
 }
 
 // Comparable series = same place, item, unit and priceType as `latest`.
+// Coordinator reports that nobody has confirmed are left out: a typo must not
+// become the "previous" price or skew the 8-week average.
 async function seriesStats(latest) {
   const same = {
     topic: latest.topic,
@@ -82,6 +84,7 @@ async function seriesStats(latest) {
     place: latest.place,
     "payload.unit": latest.payload?.unit ?? null,
     "payload.priceType": latest.payload?.priceType ?? null,
+    $nor: [{ _id: { $ne: latest._id }, origin: "reported", corroborated: { $ne: true } }],
   };
   if (!latest.observedAt) return { changePct: null, avg8w: latest.payload.price };
 
