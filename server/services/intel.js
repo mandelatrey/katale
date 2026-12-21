@@ -55,7 +55,7 @@ export async function getNetworkIntel(params, actor, { now = new Date() } = {}) 
   // Throws 404/403 for unknown ids and networks outside a coordinator's scope.
   const network = await getFarmerNetworkById(params, actor);
   const commodities = await Commodity.find().lean();
-  const profile = await networkProfile(network, { commodities, now });
+  const profile = await networkProfile(network, { commodities, cacheOnly: true, now });
   const { place } = profile;
 
   const labels = new Map(commodities.map((c) => [c.key, c.label]));
@@ -63,19 +63,16 @@ export async function getNetworkIntel(params, actor, { now = new Date() } = {}) 
   for (const i of inputDocs) labels.set(i.key, i.label);
   const labelOf = (key) => labels.get(key) ?? INPUT_META[key]?.label ?? labelFor({ item: key });
 
-  const prices = [];
-  const cropPrices = new Map();
-  for (const [keys, topic, kind] of [
-    [profile.crops, "crop_price", "crop"],
-    [profile.inputs, "input_price", "input"],
-  ]) {
-    for (const item of keys) {
-      const p = await priceFor({ item, place, topic, now });
-      if (!p) continue;
-      prices.push(priceEntry(p, kind, labelOf(item)));
-      if (kind === "crop") cropPrices.set(item, p);
-    }
-  }
+  const wanted = [
+    ...profile.crops.map((item) => ({ item, topic: "crop_price", kind: "crop" })),
+    ...profile.inputs.map((item) => ({ item, topic: "input_price", kind: "input" })),
+  ];
+  const found = await Promise.all(
+    wanted.map(async (w) => ({ ...w, p: await priceFor({ item: w.item, place, topic: w.topic, now }) })),
+  );
+  const hits = found.filter((f) => f.p);
+  const prices = hits.map((f) => priceEntry(f.p, f.kind, labelOf(f.item)));
+  const cropPrices = new Map(hits.filter((f) => f.kind === "crop").map((f) => [f.item, f.p]));
 
   const harvest = profile.nearHarvest.map((h) => {
     const p = cropPrices.get(h.crop);
@@ -105,7 +102,7 @@ export async function getFreshness() {
       ]);
       return {
         job,
-        lastSuccessAt: lastDone ? (lastDone.finishedAt ?? lastDone.updatedAt) : null,
+        lastSuccessAt: lastDone ? (lastDone.finishedAt ?? lastDone.updatedAt ?? lastDone.startedAt ?? null) : null,
         lastStatus: last?.status ?? null,
         lastErrors: last?.errors ?? null,
       };

@@ -73,11 +73,11 @@ export async function farmerProfile(
   };
 }
 
-export async function networkProfile(network, { commodities, fetchImpl, now = new Date() } = {}) {
+export async function networkProfile(network, { commodities, fetchImpl, cacheOnly, now = new Date() } = {}) {
   commodities ??= await Commodity.find().lean();
   const nc = networkCrops(network, commodities, now);
   const crops = [...new Set(nc.crops)];
-  const place = network.location ? await resolvePlace(network.location, { fetchImpl }) : null;
+  const place = network.location ? await resolvePlace(network.location, { fetchImpl, cacheOnly }) : null;
   return {
     networkId: network._id,
     place,

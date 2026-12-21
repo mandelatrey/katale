@@ -18,12 +18,14 @@ async function geocode(name, fetchImpl) {
   }
 }
 
-export async function resolvePlace(text, { fetchImpl = globalThis.fetch } = {}) {
+// `cacheOnly`: return the cached Place or null; never fetch and never write.
+export async function resolvePlace(text, { fetchImpl = globalThis.fetch, cacheOnly = false } = {}) {
   const key = String(text ?? "").trim().toLowerCase();
   if (!key) return null;
 
   const cached = await Place.findOne({ text: key });
   if (cached) return cached.status === "ok" ? cached : null;
+  if (cacheOnly) return null;
 
   let found = await geocode(key, fetchImpl);
   if (found.ok && !found.hit && key.includes(",")) {

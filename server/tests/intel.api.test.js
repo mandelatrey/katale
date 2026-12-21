@@ -1,5 +1,5 @@
 // Dashboard API: network intel, freshness, and staff confirmation of reports.
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import express from "express";
 import request from "supertest";
 import User from "../models/User.js";
@@ -7,6 +7,7 @@ import Commodity from "../models/Commodity.js";
 import FarmerNetwork from "../models/FarmerNetwork.js";
 import IntelRecord from "../models/IntelRecord.js";
 import JobRun from "../models/JobRun.js";
+import Place from "../models/Place.js";
 import Market from "../models/Market.js";
 import { signToken } from "../lib/jwt.js";
 import { seedPlaces } from "./helpers/intel.js";
@@ -21,6 +22,8 @@ app.use("/api/intel", intelRoutes);
 const authFor = (u) => ({ Authorization: `Bearer ${signToken({ userId: String(u._id) })}` });
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
+
+const isoDay = (n) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
 
 async function seed() {
   await Commodity.create({ key: "maize", label: "Maize" });
@@ -38,8 +41,8 @@ async function seed() {
     place: "0.8,32.5",
     payload: {
       days: [
-        { date: "2026-12-18", rainMm: 41.2, rainProb: 90, tMin: 17, tMax: 27 },
-        { date: "2026-12-19", rainMm: 1, rainProb: 20, tMin: 17, tMax: 28 },
+        { date: isoDay(1), rainMm: 41.2, rainProb: 90, tMin: 17, tMax: 27 },
+        { date: isoDay(2), rainMm: 1, rainProb: 20, tMin: 17, tMax: 28 },
       ],
     },
     source: "Open-Meteo",
@@ -69,6 +72,10 @@ async function seed() {
 }
 
 describe("intel dashboard API", () => {
+  // No test here may reach the network.
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network disabled in tests"));
+  afterEach(() => expect(fetchSpy).not.toHaveBeenCalled());
+
   it("returns weather, prices and harvest for a network", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
     const { network, price } = await seed();
@@ -101,7 +108,7 @@ describe("intel dashboard API", () => {
     ]);
   });
 
-  it("returns null weather and empty lists when nothing is stored", async (ctx) => {
+  it("returns null place, weather and empty lists for an uncached location, without geocoding", async (ctx) => {
     if (!hasMongo()) return ctx.skip();
     const staff = await User.create({ name: "Staff", phoneE164: "+256701000001", role: "staff" });
     const network = await FarmerNetwork.create({
@@ -111,7 +118,8 @@ describe("intel dashboard API", () => {
     });
     const res = await request(app).get(`/api/intel/networks/${network._id}`).set(authFor(staff));
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ weather: null, prices: [], harvest: [] });
+    expect(res.body).toMatchObject({ place: null, weather: null, prices: [], harvest: [] });
+    expect(await Place.countDocuments()).toBe(0); // no geocode cache write either
   });
 
   it("scopes coordinators to their own networks", async (ctx) => {
