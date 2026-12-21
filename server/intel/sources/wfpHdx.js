@@ -67,6 +67,9 @@ export const wfpHdx = {
     const cache = new Map();
     const out = [];
     for (const row of rows) {
+      // Only observed prices: "aggregate" rows are monthly means and "forecast"
+      // rows are not observations, so neither may sit in a weekly series.
+      if (String(row.priceflag ?? "").trim().toLowerCase() !== "actual") continue;
       if (row.currency !== "UGX") continue;
       const item = cropKeyForWfp(row.commodity, commodities);
       if (!item || !items.has(item)) continue;
