@@ -5,6 +5,8 @@ import { permittedTransaction, scopedPayments } from "../ai/tools.js";
 import { accessLevel, canManageTransactions } from "../ai/access.js";
 import { listStatements } from "../services/statements.js";
 import { listSourcingDemand, updateTransaction } from "../services/transactions.js";
+import { recordReport } from "../intel/reports.js";
+import { HttpError } from "../lib/errors.js";
 import User from "../models/User.js";
 
 const IDLE = { state: "idle", data: {} };
@@ -18,7 +20,8 @@ const IDLE = { state: "idle", data: {} };
  * }} ctx
  */
 export async function route(ctx) {
-  const intent = await parseIntentAsync(ctx.message.text, ctx.session);
+  // `ctx.intent` lets a caller that already recognised the message skip classification.
+  const intent = ctx.intent ?? (await parseIntentAsync(ctx.message.text, ctx.session));
 
   const { actor, user } = ctx;
 
@@ -45,6 +48,9 @@ export async function route(ctx) {
 
       case "latest_statement":
         return await handleLatestStatement(user, actor);
+
+      case "report_price":
+        return await handleReportPrice(intent.args ?? {}, user);
 
       case "cancel_transaction":
         return await handleCancelTransaction(intent.args ?? {}, user, actor);
@@ -274,4 +280,32 @@ async function handleCancelTransaction(args, user, actor) {
   const found = await permittedTransaction(ref, { user, actor });
   const txn = await updateTransaction({ id: found._id.toString(), status: "cancelled" }, actor);
   return { kind: "cancel_transaction", transaction: txn, nextSession: IDLE };
+}
+
+const PRICE_REPORTERS = ["coordinator", "staff", "admin"];
+
+async function handleReportPrice(parsed, user) {
+  if (!parsed.itemText) return { kind: "unknown", nextSession: IDLE };
+  if (!PRICE_REPORTERS.includes(user?.role)) return { kind: "not_permitted", nextSession: IDLE };
+  try {
+    const record = await recordReport({ parsed, user });
+    return {
+      kind: "report_recorded",
+      item: record.itemLabel,
+      unit: record.payload.unit,
+      price: record.payload.price,
+      district: record.district,
+      nextSession: IDLE,
+    };
+  } catch (err) {
+    if (!(err instanceof HttpError) || err.status !== 400) throw err;
+    return {
+      kind: "error",
+      message:
+        err.message === "Unknown place"
+          ? `I couldn't find "${parsed.placeText}". Try the district name, e.g. *Luwero*.`
+          : `I don't recognise "${parsed.itemText}". Use the product name, e.g. *DAP* or *maize*.`,
+      nextSession: IDLE,
+    };
+  }
 }

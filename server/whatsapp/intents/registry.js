@@ -13,6 +13,7 @@ export const INTENT_REGISTRY = {
   list_pending_payments: { risk: "read", minConfidence: 0.75 },
   latest_statement: { risk: "read", minConfidence: 0.7 },
   create_transaction: { risk: "write", minConfidence: 0.9 },
+  report_price: { risk: "write", minConfidence: 0.9 },
   cancel_transaction: { risk: "write", minConfidence: 0.95, required: ["ref"] },
 };
 

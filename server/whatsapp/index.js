@@ -5,6 +5,7 @@ import { waitUntil } from "@vercel/functions";
 import User from "../models/User.js";
 import Commodity from "../models/Commodity.js";
 import { classifyIntent } from "./intents/classify.js";
+import { parseReport } from "../intel/reports.js";
 import { parseCrops, isBareCropList } from "../intel/crops.js";
 import { labelFor } from "../intel/rules.js";
 import { route } from "./router.js";
@@ -246,6 +247,19 @@ async function buildReply(ctx) {
       const labels = crops.map((key) => commodities.find((c) => c.key === key)?.label ?? labelFor({ item: key }));
       return { reply: t.cropsSaved({ crops: labels }), nextSession: undefined };
     }
+  }
+
+  // A price report ("DAP 50kg 165000 Luwero") is handled by the router, never the
+  // AI: only coordinators and staff may file one, and the shape is unambiguous.
+  // The AI's chat session is left as it was.
+  const report = parseReport(text);
+  if (report) {
+    const result = await route({
+      ...ctx,
+      session: null,
+      intent: { kind: "report_price", args: report },
+    });
+    return { reply: formatReply(result), nextSession: undefined };
   }
 
   const result = await buildAnswer(ctx);

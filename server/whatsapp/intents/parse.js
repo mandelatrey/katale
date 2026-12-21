@@ -1,3 +1,4 @@
+import { parseReport } from "../../intel/reports.js";
 import { classifyIntent, classifyWithJev } from "./classify.js";
 
 /** Parse one complete WhatsApp message. Compliance and session commands win. */
@@ -54,6 +55,8 @@ function extractArgs(intent, text) {
     }
     case "nearby_markets":
       return parseCoords(text) ?? {};
+    case "report_price":
+      return parseReport(text) ?? {};
     case "cancel_transaction": {
       const match = /\bcancel\s+(TXN-\d+|[0-9a-f]{24})\b/i.exec(text);
       return match ? { ref: match[1] } : {};
