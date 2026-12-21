@@ -118,6 +118,7 @@ export async function priceFor({ item, place, topic, now = new Date() }) {
   const { record, market } = found;
   const { changePct, avg8w } = await seriesStats(record);
   return {
+    recordId: String(record._id),
     item,
     price: record.payload.price,
     unit: record.payload.unit,

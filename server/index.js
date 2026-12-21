@@ -15,6 +15,7 @@ import authRoutes from "./routes/auth.js";
 import userRoutes from "./routes/users.js";
 import commodityRoutes from "./routes/commodities.js";
 import farmerNetworkRoutes from "./routes/farmerNetworks.js";
+import intelRoutes from "./routes/intel.js";
 import jobsRoutes from "./routes/jobs.js";
 import { startLocalScheduler } from "./jobs/scheduler.js";
 import { ensureDb, describeDbError } from "./lib/db.js";
@@ -55,6 +56,7 @@ app.use("/api/payments", paymentRoutes);
 app.use("/api/reports", reportRoutes);
 app.use("/api/statements", statementRoutes);
 app.use("/api/farmer-networks", farmerNetworkRoutes);
+app.use("/api/intel", intelRoutes);
 app.use("/api/intelligence", intelligenceRoutes);
 
 app.get("/api/health", (req, res) => {

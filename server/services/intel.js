@@ -1,0 +1,131 @@
+// Read-only dashboard views over the intel store, plus staff confirmation of
+// coordinator price reports. Never calls outside sources.
+import Commodity from "../models/Commodity.js";
+import Input from "../models/Input.js";
+import JobRun from "../models/JobRun.js";
+import { getFarmerNetworkById } from "./farmerNetworks.js";
+import { networkProfile } from "../intel/profiles.js";
+import { latestRecord, isFresh } from "../intel/store.js";
+import { priceFor } from "../intel/prices.js";
+import { evaluateAlerts, labelFor } from "../intel/rules.js";
+import { INPUT_META } from "../intel/cropInputs.js";
+import { confirmReport } from "../intel/reports.js";
+import { JOB_ORDER } from "../jobs/index.js";
+
+const WEATHER_FLAG_KINDS = new Set(["heavy_rain", "dry_spell"]);
+const round = (n) => (Number.isFinite(n) ? Math.round(n) : null);
+
+function priceEntry(p, kind, label) {
+  return {
+    item: p.item,
+    label,
+    kind,
+    price: p.price,
+    unit: p.unit,
+    currency: p.currency,
+    changePct: p.changePct == null ? null : Math.round(p.changePct),
+    market: p.market?.name ?? null,
+    source: p.source,
+    asOf: p.asOf,
+    fresh: p.fresh,
+    reported: p.reported,
+    corroborated: p.corroborated,
+    recordId: p.recordId,
+  };
+}
+
+async function weatherFor(place, now) {
+  if (!place?.cellId) return null;
+  const record = await latestRecord({ topic: "weather", place: place.cellId });
+  if (!record) return null;
+  const days = (record.payload?.days ?? []).map((d) => ({
+    date: d.date,
+    rainMm: round(d.rainMm),
+    rainProb: round(d.rainProb),
+    tMin: round(d.tMin),
+    tMax: round(d.tMax),
+  }));
+  const flags = evaluateAlerts({ forecast: record.payload, today: now })
+    .filter((a) => WEATHER_FLAG_KINDS.has(a.kind))
+    .map((a) => a.line);
+  return { asOf: record.observedAt || record.fetchedAt, source: record.source, days, flags };
+}
+
+export async function getNetworkIntel(params, actor, { now = new Date() } = {}) {
+  // Throws 404/403 for unknown ids and networks outside a coordinator's scope.
+  const network = await getFarmerNetworkById(params, actor);
+  const commodities = await Commodity.find().lean();
+  const profile = await networkProfile(network, { commodities, now });
+  const { place } = profile;
+
+  const labels = new Map(commodities.map((c) => [c.key, c.label]));
+  const inputDocs = await Input.find({ key: { $in: profile.inputs } }).lean();
+  for (const i of inputDocs) labels.set(i.key, i.label);
+  const labelOf = (key) => labels.get(key) ?? INPUT_META[key]?.label ?? labelFor({ item: key });
+
+  const prices = [];
+  const cropPrices = new Map();
+  for (const [keys, topic, kind] of [
+    [profile.crops, "crop_price", "crop"],
+    [profile.inputs, "input_price", "input"],
+  ]) {
+    for (const item of keys) {
+      const p = await priceFor({ item, place, topic, now });
+      if (!p) continue;
+      prices.push(priceEntry(p, kind, labelOf(item)));
+      if (kind === "crop") cropPrices.set(item, p);
+    }
+  }
+
+  const harvest = profile.nearHarvest.map((h) => {
+    const p = cropPrices.get(h.crop);
+    return {
+      crop: h.crop,
+      readyDate: h.readyDate,
+      price: p?.price ?? null,
+      avg8w: p?.avg8w == null ? null : Math.round(p.avg8w),
+    };
+  });
+
+  return {
+    networkId: String(network._id),
+    place: place ? { name: place.district ?? null, cellId: place.cellId ?? null } : null,
+    weather: await weatherFor(place, now),
+    prices,
+    harvest,
+  };
+}
+
+export async function getFreshness() {
+  return Promise.all(
+    JOB_ORDER.map(async (job) => {
+      const [lastDone, last] = await Promise.all([
+        JobRun.findOne({ job, status: "done" }).sort({ startedAt: -1 }).lean(),
+        JobRun.findOne({ job }).sort({ startedAt: -1 }).lean(),
+      ]);
+      return {
+        job,
+        lastSuccessAt: lastDone ? (lastDone.finishedAt ?? lastDone.updatedAt) : null,
+        lastStatus: last?.status ?? null,
+        lastErrors: last?.errors ?? null,
+      };
+    }),
+  );
+}
+
+export async function confirmPriceReport(id, actor) {
+  const r = await confirmReport(id, actor);
+  return {
+    id: String(r._id),
+    topic: r.topic,
+    item: r.item,
+    place: r.place,
+    price: r.payload?.price,
+    unit: r.payload?.unit,
+    currency: r.payload?.currency,
+    source: r.source,
+    asOf: r.observedAt || r.fetchedAt,
+    reported: r.origin === "reported",
+    corroborated: r.corroborated,
+  };
+}
