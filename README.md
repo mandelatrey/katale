@@ -214,7 +214,8 @@ is much lower. A job checks `JOB_TIME_BUDGET_MS` only between chunks, so the
 budget plus one chunk must fit in the limit. The first step of a run also
 builds the demand list (each new place is geocoded, 5 s timeout) and the
 prices job downloads its CSV (30 s timeout), so leave room for those: the
-default 8000 ms is safe under 300 s, but not under a 10 s limit.
+default 8000 ms is safe under 300 s; under a much shorter limit a slow
+download alone can exceed it.
 
 ### Launch checklist
 
