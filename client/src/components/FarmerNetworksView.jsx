@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Network, Plus, Trash2, Pencil, X, Phone, MapPin, MessageCircle, Calendar, ChevronDown, ChevronRight, Users } from './Icons';
 import * as networksApi from '../api/farmerNetworks.js';
 import { useCommodities } from '../hooks/useCommodities';
+import NetworkIntelCard from './NetworkIntelCard.jsx';
 import PhoneInput from './PhoneInput.jsx';
 import { MemberRowsEditor, MembersModal, LinkedBadge, cleanMemberRows, apiErrorMessage, emptyMemberRow } from './FarmerNetworkMembers.jsx';
 
@@ -110,7 +111,7 @@ function CropChip({ crop }) {
   );
 }
 
-function NetworkRow({ network, isMobile, canManageNetworks, onEdit, onDelete, onManageMembers }) {
+function NetworkRow({ network, isMobile, canManageNetworks, canConfirm, onEdit, onDelete, onManageMembers }) {
   const [expanded, setExpanded] = useState(false);
   const next = nextHarvest(network);
   const { contact = {} } = network;
@@ -241,7 +242,7 @@ function NetworkRow({ network, isMobile, canManageNetworks, onEdit, onDelete, on
 
       {expanded && (
         <div style={{
-          margin: '0 20px 14px 40px', padding: '12px 16px',
+          margin: '0 20px 14px 40px', padding: '12px 16px', minWidth: 0,
           background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--line-soft)',
           display: 'flex', flexDirection: 'column', gap: 12,
         }}>
@@ -260,6 +261,7 @@ function NetworkRow({ network, isMobile, canManageNetworks, onEdit, onDelete, on
               </div>
             </div>
           )}
+          <NetworkIntelCard networkId={network._id} canConfirm={canConfirm} />
           <div>
             <div style={{ ...sectionTitleStyle, marginBottom: 4 }}>Notes</div>
             <div style={{ fontSize: 12, color: network.notes ? 'var(--text-muted)' : 'var(--text-subtle)', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
@@ -811,6 +813,7 @@ export default function FarmerNetworksView({ isMobile = false, currentUser = nul
                 isMobile={isMobile}
                 onEdit={setFormNetwork}
                 canManageNetworks={canManageNetworks}
+                canConfirm={currentUser?.role === 'admin' || currentUser?.role === 'staff'}
                 onManageMembers={n => setMembersNetworkId(n._id)}
                 onDelete={setDeleteNetwork}
               />
