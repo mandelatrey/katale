@@ -1,20 +1,44 @@
-# Uganda Agricultural Market Map
+# Agribridge
 
-Interactive map showing Uganda's agricultural markets with real-time commodity prices.
+Agribridge connects Ugandan farmers, farmer networks and buyers. The team runs
+trades, payments and farmer networks from a web dashboard with a market price
+map; farmers mostly use WhatsApp, where they can ask about prices and weather,
+by text or voice note, and get alerts for the crops they grow.
+
+What works today is described below; what comes next is in the
+[Roadmap](#roadmap).
 
 ## Features
 
-- Interactive map of Uganda with market locations
-- Real-time prices for matooke, maize, beans, and coffee
-- Find nearest markets using GPS
-- Compare prices across locations
-- Transport cost estimates between markets
-- Price trend charts
-- Farm intel feed: daily weather forecasts and weekly crop and fertilizer
-  prices for each farmer network, WhatsApp alerts for farmers, and a
-  weather-and-prices card for coordinators (see "Farm intel feed")
+**Farmers, on WhatsApp**
 
-## Quick Start
+- Sign up by messaging the bot: name, district, consent and crops.
+- Ask about prices, weather, markets and their own payments and trades, by
+  text or voice note. Stored prices and forecasts come with their date and source.
+- See what Agribridge is buying (STOCK).
+- Get at most one farm update a day (heavy rain, dry spells, price moves,
+  harvest timing), plus an optional Monday summary.
+
+**Farmer coordinators**
+
+- Manage the farmers, crops and harvest dates of the networks they are linked to.
+- Invite members to WhatsApp alerts, and report local prices over WhatsApp.
+- See weather, prices and harvest outlook for each network.
+
+Coordinators can use WhatsApp now, but their web portal is waiting on
+phone-code login (see [Roadmap](#roadmap)).
+
+**The team and brokers, on the web**
+
+- Transactions, payments, reports and statements, limited by role and by
+  per-person View and Change switches.
+- A market map with commodity prices, nearest markets, price comparison and
+  history charts, and transport cost estimates.
+- Farmer networks, users, blocking and commodity management.
+
+## Quick start
+
+You need Node.js 20 or later and Docker.
 
 ```bash
 # Install dependencies
@@ -22,14 +46,32 @@ npm run install:all
 
 # Start a local Mongo (see "Local development database" below)
 docker compose up -d mongo
+```
 
-# Seed database with sample data
-npm run seed
-npm run seed:pages
+Create `server/.env` with at least:
 
-# Start development servers
+```
+MONGODB_URI=mongodb://localhost:27017/agribridge-dev
+JWT_SECRET=any-long-random-string
+```
+
+Then seed the data, create an admin to sign in with, and start the app:
+
+```bash
+npm run seed        # markets, prices, commodities
+npm run seed:pages  # transactions, payments, reports, statements
+ADMIN_PHONE=+256700000000 ADMIN_PASSWORD=choose-a-password npm run create:admin
 npm run dev
 ```
+
+Open http://localhost:5173/login and sign in with that phone number and
+password.
+
+`npm run dev` starts four processes: the API server (`:3001`), the Vite client
+(`:5173`), the WhatsApp webhook (`:3002`), and an ngrok tunnel to the webhook.
+ngrok prints the public webhook URL at startup; copy it into the Meta app's
+webhook settings. Without `NGROK_AUTHTOKEN` the tunnel is skipped and the other
+three run as usual. `npm run dev:api-only` runs just the API and client.
 
 ## Local development database
 
@@ -37,54 +79,90 @@ Local development runs against a Docker Mongo instance so iteration
 (adding, editing, and deleting transactions while testing) never
 touches production data. Prod uses a hosted MongoDB Atlas cluster whose
 URI lives only in Vercel's project environment — **never** copy that
-URI into your local `.env`.
+URI into your local `.env`. Data persists in a named Docker volume across
+restarts.
 
-```bash
-# 1. Start Mongo (persists to a named Docker volume across restarts).
-docker compose up -d mongo
-
-# 2. Copy the example env and confirm MONGODB_URI points at Docker.
-cp server/.env.example server/.env
-
-# 3. Seed synthetic data.
-npm run seed        # markets, prices, commodities
-npm run seed:pages  # transactions, payments, reports, statements
-```
-
-Both seed scripts refuse to run against an `mongodb+srv://` URI (the
+Both seed scripts refuse to run against a `mongodb+srv://` URI (the
 Atlas scheme) unless `FORCE_SEED=1` is set — a safety guard against
 accidentally wiping the hosted cluster. If you need to reset your local
 DB from scratch, `docker compose down -v` deletes the volume and
 `docker compose up -d mongo` starts a fresh empty instance.
 
-## Tech Stack
+## Tech stack
 
-- **Frontend**: React + Vite + OpenLayers
-- **Backend**: Node.js + Express
-- **Database**: MongoDB with geospatial queries
-- **Charts**: Chart.js
+- **Frontend**: React, Vite, Tailwind CSS, OpenLayers (map), Chart.js
+- **Backend**: Node.js, Express, Zod
+- **Database**: MongoDB (Mongoose) with geospatial queries
+- **WhatsApp**: Meta WhatsApp Cloud API
+- **AI**: OpenRouter, for message routing, the agent and speech-to-text
+- **Data sources**: Open-Meteo, WFP Uganda food prices, AfricaFertilizer
+- **Hosting**: Vercel, with Vercel Cron for scheduled jobs
 
-## API Endpoints
+### Where things live
+
+| Path | What's there |
+|------|--------------|
+| `client/src/` | Web app; `landing/` is the public home page, `farmer/` the farmer portal |
+| `server/routes/`, `server/services/` | HTTP routes, and the business logic shared by the web and WhatsApp |
+| `server/whatsapp/` | Webhook, sign-up, message routing, voice notes, reply text |
+| `server/ai/` | The tool-using agent, its tools and access rules |
+| `server/intel/`, `server/jobs/` | Farm intel store, alert rules and scheduled jobs |
+| `server/tests/` | Server tests (Vitest) |
+| `docs/` | Design specs and implementation plans |
+
+## Roles and access
+
+| Role | Signs in with | Web access |
+|------|---------------|------------|
+| Admin | Phone and password | Everything, including users and team permissions |
+| Staff | Phone and password | Farmer networks, plus the sections an admin switches on. Each section has a View switch; commodities, transactions and payments also have Change |
+| Broker | Phone and password | Views transactions, payments, reports, statements and commodities; can record a trade but not edit or delete one |
+| Coordinator | WhatsApp code (paused) | Only the farmer networks they are linked to by phone number |
+| Farmer | WhatsApp code (paused) | Farmer portal (a prototype on sample data) |
+
+The rules are in `server/lib/permissions.js` for the dashboard and
+`server/ai/access.js` for the WhatsApp agent. On WhatsApp, only admins and staff
+with the transactions Change switch can create or edit trades; farmers, brokers
+and coordinators see only their own payments and trades.
+
+## API endpoints
+
+Market and price data is public. The other endpoints need
+`Authorization: Bearer <token>` from `/api/auth/login`, and check the caller's
+role and permissions.
 
 | Endpoint | Description |
 |----------|-------------|
+| POST /api/auth/login | Sign in with phone and password; returns a token |
+| GET /api/auth/me | The signed-in user |
 | GET /api/markets | List all markets |
 | GET /api/markets/nearest/:lng/:lat | Find nearest markets |
 | GET /api/prices/latest | Get latest prices |
 | GET /api/prices/compare/:commodity | Compare prices across markets |
 | GET /api/prices/transport/:fromId/:toId | Estimate transport costs |
 | GET /api/prices/history/:commodity | Get price history |
+| /api/transactions | List, view, create, edit and delete trades; totals at `/stats` |
+| /api/payments | List and view payments, change a payment's status; totals at `/stats` |
+| GET /api/reports, /api/statements | List and view reports and statements |
+| /api/users | List users (admin, staff); add, edit, block and delete them (admin) |
+| /api/farmer-networks | Farmer networks and their members (admin, staff, linked coordinators) |
 | GET /api/intel/networks/:id | A network's stored weather, prices and harvest outlook (admin, staff, its coordinator) |
 | GET /api/intel/freshness | When each intel job last succeeded, and its last errors |
 | POST /api/intel/reports/:id/confirm | Confirm a coordinator's price report (admin, staff) |
 | POST /api/farmer-networks/:id/invites | Invite a network's members to WhatsApp alerts |
 | GET /api/jobs/:name | Run a scheduled job: `weather`, `prices` or `alerts` (needs `CRON_SECRET`) |
+| GET /api/health | Server and database status |
 
-## Environment Variables
+## Environment variables
+
+These go in `server/.env` locally. The scheduled jobs have their own settings,
+under [Farm intel feed](#farm-intel-feed).
 
 ```
-MONGODB_URI=mongodb://localhost:27017/uganda-markets
+MONGODB_URI=mongodb://localhost:27017/agribridge-dev
 PORT=3001
+JWT_SECRET=            # signs login tokens; REQUIRED in production, where the fallback in the code is not secret
+ADMIN_CREATION_SECRET= # optional; enables POST /api/auth/admin
 
 # WhatsApp webhook (started by `npm run dev`)
 WHATSAPP_WEBHOOK_PORT=3002
@@ -102,6 +180,10 @@ META_GRAPH_VERSION=    # optional; current Graph API version
 OPENROUTER_API_KEY=
 OPENROUTER_MODEL=            # optional; default deepseek/deepseek-v4.1-flash
 OPENROUTER_FALLBACK_MODELS=  # optional; comma-separated
+OPENROUTER_DECISION_MODEL=   # optional; first-look model, default nvidia/nemotron-3.5-decision-8b
+WHATSAPP_AI_CLASSIFIER=      # optional; 0 turns off the decision step, so free-form messages go straight to the agent
+WHATSAPP_AI_MIDDLEWARE=      # optional; 0 turns off both the decision step and the agent, leaving keyword replies
+WHATSAPP_AI_HISTORY_TURNS=   # optional; past turns the agent sees, default 6
 WHATSAPP_AI_DAILY_LIMIT=     # optional; AI answers per user per day, default 20, 0 = no cap (admins never capped)
 WHATSAPP_SELF_SIGNUP=        # optional; 0 turns off sign-up on WhatsApp
 WHATSAPP_VOICE=              # optional; 0 turns off voice notes (they get a "please type" reply)
@@ -121,6 +203,7 @@ project's environment variables). They are built into the public page, so
 never put a secret in a `VITE_` variable:
 
 ```
+VITE_MAP_TILER_API_KEY= # optional; MapTiler map styles. OpenStreetMap is used without it
 VITE_WHATSAPP_NUMBER=  # the bot's number, e.g. 256700000000; the home page's WhatsApp buttons open a chat with it
 ```
 
@@ -132,14 +215,6 @@ buttons open the login at `/login`. Sell produce and the WhatsApp buttons
 open a chat with `VITE_WHATSAPP_NUMBER`; until that is set they jump to
 the WhatsApp section, which says "WhatsApp number coming soon". Signed-in users at `/`
 go straight to the app as before.
-
-`npm run dev` now starts four processes concurrently: the API server
-(`:3001`), the Vite client, the WhatsApp webhook (`:3002`), and an ngrok
-tunnel pointing at the webhook. The ngrok process prints the public
-webhook URL at startup — copy it into the Meta app's webhook
-settings. Without `NGROK_AUTHTOKEN` the tunnel is skipped and the
-other three processes run as before. Use `npm run dev:api-only` to run
-just the API + client without the WhatsApp stack.
 
 ## WhatsApp integration
 
@@ -153,20 +228,36 @@ at `/api/whatsapp`:
 - `GET  /api/whatsapp/health`: whether the database and AI are reachable.
 
 **Joining:** a number that doesn't belong to a User is asked its name,
-district, whether it wants price updates and alerts, and what it grows
+district, whether it wants price updates and alerts, and what it grows,
 and then gets a farmer account (`server/whatsapp/signup.js`). No AI runs
 during sign-up. The account is marked `signupChannel: "whatsapp"` and
 `phoneVerified: true`, and the consent wording they answered is stored.
 If a farmer network already lists the number, the welcome names it.
 Other roles are still created by the team.
 
-**Answering:** HELP, MENU, STOCK and greetings get fixed replies; anything
-else goes to the OpenRouter tool-using agent
-(`server/ai/openrouter-agent.js`), with the keyword router as fallback.
-Everyone but admins gets 20 AI answers a day (`server/whatsapp/quota.js`,
-Uganda time); past that, keyword commands such as PRICE and STOCK still
-work. The agent answers weather and price questions from the farm intel
-store and says how old the data is (see "Farm intel feed").
+**Answering:** a message from a registered user goes through these steps:
+
+1. HELP, MENU, STOCK and greetings get fixed replies, with no AI call.
+2. For anything else, a small, fast decision model works out what is being
+   asked (`server/whatsapp/intents/decide.js`). Simple requests, such as one
+   crop's price or pending payments, get a fixed reply. Off-topic messages get
+   a short "here's what I can help with".
+3. The rest goes to the tool-using agent (`server/ai/openrouter-agent.js`),
+   which looks up real data. It answers weather and price questions from the
+   farm intel store and says how old the data is.
+
+If the decision model fails, the agent answers; if the agent fails, the keyword
+router does. Everyone but admins gets 20 agent answers a day
+(`server/whatsapp/quota.js`, Uganda time); fixed replies don't count, and
+keyword commands such as PRICE and STOCK still work past the limit.
+
+**Voice notes:** transcribed (`server/whatsapp/transcribe.js`), then handled
+like a typed message. The reply starts with what the bot heard. They have their
+own daily limit, 30 per user by default.
+
+**Memory:** each registered user's conversation is kept for 14 days
+(`WhatsappMessage`), so they can pick it up again days later. Deleting a user
+deletes their log.
 
 **Alert settings:** WEEKLY turns on a Monday summary for the farmer's crops;
 LESS turns off price alerts and the weekly summary, leaving weather warnings.
@@ -312,3 +403,57 @@ download alone can exceed it.
   seed:intel-demo` creates two "Demo:" networks with weather, prices and a
   reported price. It never touches other networks, but its national input
   prices are newer than real ones, so use it only on a development database.
+
+## Testing
+
+```bash
+npm --prefix server test
+```
+
+Tests use an in-memory MongoDB and never touch your database. As of December
+2026, 14 tests are known to fail: 11 in `auth.test.js`, because phone-code login
+is paused, 2 in `statements.test.js` and 1 in `transactions.test.js`.
+
+## Roadmap
+
+### Waiting on launch steps
+
+- **Outbound WhatsApp messages:** farm alerts, weekly summaries and network
+  invites need the three Meta templates approved. See the
+  [Launch checklist](#launch-checklist).
+- **Phone-code login:** paused while Twilio reviews the business profile. Until
+  it returns, farmers and coordinators can't sign in on the web, and farmers
+  can only sign up on WhatsApp. To turn it on, set `OTP_DISABLED` to `false`
+  in both `server/routes/auth.js` and `client/src/components/AuthScreen.jsx`.
+- **Public WhatsApp number:** the home page says "coming soon" until
+  `VITE_WHATSAPP_NUMBER` is set.
+
+### Planned
+
+- **Luganda** on WhatsApp. Farmers are asked to use English for now.
+- **Payments through a provider**, with a payment shown as received only once
+  the provider confirms it. Today payments are records the team updates by hand.
+- **Role-aware WhatsApp sign-up**, beyond today's farmer-only flow.
+- **Removing nearby markets and the transport calculator.**
+
+### Unfinished
+
+- **Farmer web portal:** the screens exist but run on sample data and save
+  nothing. Preview them at `/?demo=farmer`.
+- **Recording a trade by keyword on WhatsApp:** only the agent can do it.
+- **Reports:** read-only and seeded by script; nothing generates them from live
+  data yet.
+- **Price alerts after LESS:** no command turns them back on.
+
+### Possible later
+
+The farm intel feed covers Uganda and UGX only. Its design leaves room for other
+countries, and leaves out spray-window and crop-stage advice until there is
+crop-stage data to base it on.
+
+### Design documents
+
+- [WhatsApp decision routing and chat memory](docs/superpowers/specs/2026-12-16-whatsapp-decision-routing-design.md) (built)
+- [Farm intel feed](docs/superpowers/specs/2026-12-17-farm-intel-feed-design.md) (built)
+- [Auth model](docs/auth-model.md) (the original plan; parts are out of date, so
+  go by [Roles and access](#roles-and-access))
